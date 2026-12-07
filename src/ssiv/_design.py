@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
 
@@ -9,6 +10,41 @@ import numpy as np
 import pandas as pd
 
 ArrayLike = np.ndarray | pd.Series | pd.DataFrame | Sequence[float]
+
+
+class IncompleteSharesWarning(UserWarning):
+    """Shares do not sum to a constant and their sum is not among the controls.
+
+    With incomplete shares, identification from exogenous shocks requires
+    controlling for the sum of shares (Borusyak, Hull and Jaravel, 2022, 2025;
+    Adão, Kolesár and Morales, 2019). Silence with
+    ``warnings.filterwarnings("ignore", category=ssiv.IncompleteSharesWarning)``.
+    """
+
+
+def check_share_sum(shares: np.ndarray, z: np.ndarray, w: np.ndarray, stacklevel: int = 3) -> bool:
+    """Warn when the row sums of ``shares`` are not spanned by the controls ``z``.
+
+    Returns True when a warning was issued.
+    """
+    from ._linalg import wls_residuals  # local import avoids a cycle at import time
+
+    total = shares.sum(axis=1)
+    norm = float(np.sqrt(np.sum(w * total**2)))
+    if norm == 0:
+        return False
+    r = wls_residuals(total, z if z.shape[1] else None, w)
+    if float(np.sqrt(np.sum(w * r**2))) <= 1e-6 * norm:
+        return False
+    warnings.warn(
+        "the shares do not sum to a constant and their sum is not among the controls. "
+        "With incomplete shares, control for the sum of shares (ssiv.share_sum; in panels, "
+        "interacted with period indicators via share_sum(shares, by=period)) unless the "
+        "design rests on exogenous shares.",
+        IncompleteSharesWarning,
+        stacklevel=stacklevel,
+    )
+    return True
 
 
 @dataclass

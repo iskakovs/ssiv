@@ -59,3 +59,29 @@ def independent_columns(a: np.ndarray, tol: float = 1e-7) -> np.ndarray:
         else:
             basis = np.column_stack([basis, v / nv])
     return keep
+
+
+class Partial:
+    """Weighted partialling-out of a fixed set of controls.
+
+    Builds an orthonormal basis of ``sqrt(w) * z`` once, so that many columns
+    (e.g. every share column) can be residualised cheaply. ``resid`` returns
+    residuals in the original (unweighted) scale, like :func:`wls_residuals`.
+    """
+
+    def __init__(self, z: np.ndarray | None, w: np.ndarray):
+        self.sw = np.sqrt(w)
+        if z is None or z.shape[1] == 0:
+            self.q = np.zeros((len(w), 0))
+            self.rank = 0
+            return
+        u, s, _ = np.linalg.svd(z * self.sw[:, None], full_matrices=False)
+        tol = s.max() * max(z.shape) * np.finfo(float).eps if s.size else 0.0
+        self.q = u[:, s > tol]
+        self.rank = int(self.q.shape[1])
+
+    def resid(self, a: np.ndarray) -> np.ndarray:
+        a2 = a if a.ndim == 2 else a[:, None]
+        t = a2 * self.sw[:, None]
+        r = (t - self.q @ (self.q.T @ t)) / np.where(self.sw > 0, self.sw, 1.0)[:, None]
+        return r if a.ndim == 2 else r[:, 0]

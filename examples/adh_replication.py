@@ -1,5 +1,6 @@
 """Replicate the ShiftShareSE vignette: effect of Chinese import competition on
-employment (Autor, Dorn and Hanson, 2013), with AKM/AKM0 inference.
+employment (Autor, Dorn and Hanson, 2013), with AKM/AKM0 inference, then run the
+"exogenous shocks" checklist of Borusyak, Hull and Jaravel (2025).
 
 First fetch the data (needs R):   bash scripts/fetch_adh.sh adh_data
 Then run:                         python examples/adh_replication.py adh_data
@@ -53,15 +54,39 @@ def main(data_dir: str) -> None:
     print("Rotemberg weights: top 5 sectors\n", rw.top(5), "\n")
     print(rw.summary(), "\n")
 
+    sic3 = np.floor(sic / 10)
     sl = ssiv.shock_level_iv(
-        reg,
-        y="d_sh_empl",
-        endog="shock",
-        shocks=shocks,
-        sector_cluster=np.floor(sic / 10),
-        **kw,
+        reg, y="d_sh_empl", endog="shock", shocks=shocks, sector_cluster=sic3, **kw
     )
-    print(sl)
+    print(sl, "\n")
+
+    # --- BHJ (2025) checklist for exogenous shocks ---------------------------
+    # Step 5: the shocks are the "observations"; how many effectively?
+    print(ssiv.shock_summary(shares, shocks, weights=reg["weights"], sector_cluster=sic3), "\n")
+
+    # Step 3: manufacturing shares do not sum to one, and shocks differ across the two
+    # periods, so control for the sum of shares interacted with period indicators.
+    ss = ssiv.share_sum(shares, by=reg["t2"])
+    reg = pd.concat([reg, ss], axis=1)
+    kw3 = dict(kw, controls=kw["controls"] + list(ss.columns))
+    sl3 = ssiv.shock_level_iv(
+        reg, y="d_sh_empl", endog="shock", shocks=shocks, sector_cluster=sic3, **kw3
+    )
+    print("With the incomplete-shares control by period:\n", sl3, "\n")
+
+    # Step 6: balance of the instrument on predetermined regional characteristics
+    covariates = ["l_sh_popedu_c", "l_sh_popfborn", "l_sh_empl_f", "l_sh_routine33"]
+    print(
+        ssiv.balance_units(
+            reg,
+            covariates,
+            shares=shares,
+            shocks=shocks,
+            controls=["t2"] + list(ss.columns),
+            weights="weights",
+            sector_cluster=sic3,
+        )
+    )
 
 
 if __name__ == "__main__":

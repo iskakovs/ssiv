@@ -39,6 +39,19 @@ def aggregate(
     The result has one row per sector, a column ``s_n`` and one column per
     variable. Sectors with zero total exposure are dropped.
     """
+    return _aggregate(
+        data,
+        shares=shares,
+        variables=variables,
+        controls=controls,
+        categorical=categorical,
+        intercept=intercept,
+        weights=weights,
+    )[0]
+
+
+def _aggregate(data, *, shares, variables, controls, categorical, intercept, weights):
+    """:func:`aggregate`, also returning the design (for checks on the sample used)."""
     items = list(variables.items()) if isinstance(variables, dict) else [(v, v) for v in variables]
     if not items:
         raise ValueError("give at least one variable to aggregate")
@@ -69,7 +82,7 @@ def aggregate(
         with np.errstate(divide="ignore", invalid="ignore"):
             out[name] = (sh.T @ (d.w * vd)) / s_n
     df = pd.DataFrame(out, index=pd.Index(d.sector_names, name="sector"))
-    return df.loc[df["s_n"] > 0]
+    return df.loc[df["s_n"] > 0], d
 
 
 @dataclass
@@ -89,6 +102,7 @@ class ShockLevelResult:
     largest_weight: float
     alpha: float
     data: pd.DataFrame
+    n_obs: int | None = None
 
     def summary(self) -> pd.Series:
         return pd.Series(
@@ -101,6 +115,7 @@ class ShockLevelResult:
                 "first_stage_coef": self.first_stage_coef,
                 "first_stage_se": self.first_stage_se,
                 "first_stage_F": self.first_stage_f,
+                "n_obs": self.n_obs,
                 "n_shocks": self.n_shocks,
                 "effective_n_shocks": self.effective_n_shocks,
                 "largest_weight": self.largest_weight,
@@ -151,11 +166,50 @@ def shock_level_iv(
         Cluster labels for sectors (e.g. 3-digit industries); otherwise
         heteroskedasticity-robust standard errors at the shock level.
 
-    Standard errors use no small-sample correction.
+    Standard errors use no small-sample correction. Warns
+    (:class:`ssiv.IncompleteSharesWarning`) when the shares do not sum to a
+    constant and their sum is not among the location-level controls.
     """
+    return _shock_level_iv(
+        data,
+        y=y,
+        endog=endog,
+        shares=shares,
+        shocks=shocks,
+        controls=controls,
+        categorical=categorical,
+        intercept=intercept,
+        weights=weights,
+        shock_controls=shock_controls,
+        shock_constant=shock_constant,
+        sector_cluster=sector_cluster,
+        alpha=alpha,
+        beta0=beta0,
+        stacklevel=4,
+    )
+
+
+def _shock_level_iv(
+    data,
+    *,
+    y,
+    endog,
+    shares,
+    shocks,
+    controls,
+    categorical,
+    intercept,
+    weights,
+    shock_controls,
+    shock_constant,
+    sector_cluster,
+    alpha,
+    beta0,
+    stacklevel: int | None,
+) -> ShockLevelResult:
     sh = shares if isinstance(shares, pd.DataFrame) else pd.DataFrame(np.asarray(shares, float))
     g_all = align_shocks(sh, shocks)
-    agg = aggregate(
+    agg, d = _aggregate(
         data,
         shares=sh,
         variables={"y": y, "x": endog},
@@ -164,6 +218,8 @@ def shock_level_iv(
         intercept=intercept,
         weights=weights,
     )
+    if stacklevel is not None:
+        _design.check_share_sum(d.shares, d.z, d.w, stacklevel=stacklevel)
     pos = sh.columns.get_indexer(agg.index)
     g = g_all[pos]
     s = agg["s_n"].to_numpy()
@@ -218,4 +274,5 @@ def shock_level_iv(
         largest_weight=float(wn.max()),
         alpha=alpha,
         data=agg,
+        n_obs=d.n,
     )

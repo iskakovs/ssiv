@@ -1,14 +1,42 @@
 """ssiv: shift-share (Bartik) instrumental variables in Python.
 
+Estimation and inference
+
 * :func:`reg_ss`, :func:`ivreg_ss` - OLS and IV with a shift-share variable and
   AKM / AKM0 exposure-robust inference (Adão, Kolesár and Morales, 2019).
-* :func:`rotemberg` - Rotemberg weights (Goldsmith-Pinkham, Sorkin and Swift, 2020).
 * :func:`aggregate`, :func:`shock_level_iv` - shock-level estimation
   (Borusyak, Hull and Jaravel, 2022).
-* :func:`bartik`, :func:`share_sum`, :func:`recover_shocks` - building blocks.
+* :func:`multi_shock_iv` - several shift-share instruments with different
+  shares, exposure-robust (Borusyak, Hull and Jaravel, 2025, Appendix B.1).
+
+Exogenous shocks: diagnostics
+
+* :func:`shock_summary`, :func:`balance_shocks`, :func:`balance_units`,
+  :func:`heterogeneity_weights`.
+
+Exogenous shares: diagnostics and estimators
+
+* :func:`rotemberg` - Rotemberg weights with per-share first stages
+  (Goldsmith-Pinkham, Sorkin and Swift, 2020).
+* :func:`share_iv`, :func:`compare_share_estimators`, :func:`balance_shares`.
+
+Building instruments
+
+* :func:`bartik`, :func:`share_sum`, :func:`share_aggregate`,
+  :func:`from_levels`, :func:`bartik_leave_out`, :func:`compound_shares`,
+  :func:`recenter`, :func:`recover_shocks`.
 """
 
+from ._design import IncompleteSharesWarning
 from ._version import __version__
+from .diagnostics import (
+    HeterogeneityWeights,
+    ShockSummary,
+    balance_shocks,
+    balance_units,
+    heterogeneity_weights,
+    shock_summary,
+)
 from .inference import (
     METHODS,
     CollinearSharesWarning,
@@ -16,23 +44,55 @@ from .inference import (
     ivreg_ss,
     reg_ss,
 )
-from .instrument import bartik, recover_shocks, share_sum
+from .instrument import (
+    SharesAndShocks,
+    bartik,
+    bartik_leave_out,
+    compound_shares,
+    from_levels,
+    recenter,
+    recover_shocks,
+    share_aggregate,
+    share_sum,
+)
+from .multi import MultiShockResult, ShiftShare, multi_shock_iv
 from .rotemberg import RotembergResult, rotemberg
+from .shareiv import ShareIVResult, balance_shares, compare_share_estimators, share_iv
 from .shocklevel import ShockLevelResult, aggregate, shock_level_iv
 
 __all__ = [
     "METHODS",
     "CollinearSharesWarning",
+    "HeterogeneityWeights",
+    "IncompleteSharesWarning",
+    "MultiShockResult",
     "RotembergResult",
+    "ShareIVResult",
+    "SharesAndShocks",
+    "ShiftShare",
     "ShiftShareResult",
     "ShockLevelResult",
+    "ShockSummary",
     "__version__",
     "aggregate",
+    "balance_shares",
+    "balance_shocks",
+    "balance_units",
     "bartik",
+    "bartik_leave_out",
+    "compare_share_estimators",
+    "compound_shares",
+    "from_levels",
+    "heterogeneity_weights",
     "ivreg_ss",
+    "multi_shock_iv",
+    "recenter",
     "recover_shocks",
     "reg_ss",
     "rotemberg",
+    "share_aggregate",
+    "share_iv",
     "share_sum",
     "shock_level_iv",
+    "shock_summary",
 ]

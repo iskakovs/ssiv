@@ -2,18 +2,27 @@ cff-version: 1.2.0
 message: "If you use this software, please cite it as below, together with the papers whose methods you use."
 title: "ssiv: shift-share (Bartik) instrumental variables in Python"
 abstract: >-
-  ssiv implements estimation and inference for shift-share (Bartik) instrumental
-  variable designs in Python: OLS and IV regressions with exposure-robust AKM and
-  AKM0 confidence intervals (Adão, Kolesár and Morales, 2019), Rotemberg weights
-  (Goldsmith-Pinkham, Sorkin and Swift, 2020) and shock-level estimation (Borusyak,
-  Hull and Jaravel, 2022). Results are validated against the published output of the
-  R package ShiftShareSE on the Autor, Dorn and Hanson (2013) data.
+  ssiv implements estimation, inference and diagnostics for shift-share (Bartik)
+  instrumental variable designs in Python: OLS and IV regressions with exposure-robust
+  AKM and AKM0 confidence intervals (Adão, Kolesár and Morales, 2019), Rotemberg
+  weights and share-instrument estimators (Goldsmith-Pinkham, Sorkin and Swift, 2020),
+  shock-level estimation (Borusyak, Hull and Jaravel, 2022), and the exogenous-shocks
+  and exogenous-shares checklists of Borusyak, Hull and Jaravel (2025), including
+  exposure-robust inference with several shift-share instruments. Results are
+  validated against the published output of the R package ShiftShareSE and the
+  replication files of Goldsmith-Pinkham, Sorkin and Swift on the Autor, Dorn and
+  Hanson (2013) data.
 type: software
 authors:
   - family-names: Iskakov
     given-names: Serik
-version: 0.1.2
-date-released: 2026-11-17
+version: 0.2.0
+date-released: 2026-12-07
+doi: "10.5281/zenodo.24291795"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.24291795"
+    description: "Concept DOI: all versions, resolves to the latest"
 license: MIT
 repository-code: "https://github.com/iskakovs/ssiv"
 url: "https://pypi.org/project/ssiv/"
@@ -24,6 +33,7 @@ keywords:
   - econometrics
   - exposure-robust inference
   - Rotemberg weights
+  - balance tests
   - regional economics
 references:
   - type: article
@@ -74,3 +84,33 @@ references:
     start: 181
     end: 213
     doi: "10.1093/restud/rdab030"
+  - type: article
+    authors:
+      - family-names: Borusyak
+        given-names: Kirill
+      - family-names: Hull
+        given-names: Peter
+      - family-names: Jaravel
+        given-names: Xavier
+    title: "A Practical Guide to Shift-Share Instruments"
+    journal: "Journal of Economic Perspectives"
+    year: 2025
+    volume: 39
+    issue: 1
+    start: 181
+    end: 204
+    doi: "10.1257/jep.20231370"
+  - type: article
+    authors:
+      - family-names: Borusyak
+        given-names: Kirill
+      - family-names: Hull
+        given-names: Peter
+    title: "Nonrandom Exposure to Exogenous Shocks"
+    journal: "Econometrica"
+    year: 2023
+    volume: 91
+    issue: 6
+    start: 2155
+    end: 2185
+    doi: "10.3982/ECTA19367"

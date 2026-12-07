@@ -11,11 +11,14 @@ pytest
 ruff check . && ruff format --check .
 ```
 
-To also run the validation against ShiftShareSE (needs R):
+To also run the validations against ShiftShareSE and the Goldsmith-Pinkham, Sorkin and
+Swift replication files (needs R), and the cross-checks against linearmodels:
 
 ```bash
 bash scripts/fetch_adh.sh adh_data
-SSIV_ADH_DIR=adh_data pytest tests/test_adh_validation.py
+bash scripts/fetch_gpss.sh gpss_data
+pip install linearmodels matplotlib
+SSIV_ADH_DIR=adh_data SSIV_GPSS_DIR=gpss_data pytest
 ```
 
 ## Ground rules
@@ -25,7 +28,7 @@ SSIV_ADH_DIR=adh_data pytest tests/test_adh_validation.py
   box to compare results.
 * **Every estimator has a test**: an exact identity, a closed form computed by hand, or a
   published result.
-* Keep the dependencies to `numpy` and `pandas`.
+* Keep the dependencies to `numpy` and `pandas` (`matplotlib` is optional, for plots).
 
 ## Pull requests
 

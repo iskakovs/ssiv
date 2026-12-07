@@ -288,6 +288,9 @@ def reg_ss(
         ``n - p``, HC1, and ``G/(G-1) (n-1)/(n-p)`` for clusters); ``"none"``
         uses none. AKM and AKM0 never use a correction. The default matches
         ``ShiftShareSE::reg_ss``.
+
+    Warns (:class:`ssiv.IncompleteSharesWarning`) when the shares do not sum to
+    a constant and their sum is not among the controls.
     """
     d = _design.build(
         data,
@@ -301,6 +304,7 @@ def reg_ss(
         region_cluster=region_cluster,
         sector_cluster=sector_cluster,
     )
+    _design.check_share_sum(d.shares, d.z, d.w, stacklevel=3)
     return _fit(
         d,
         iv=False,
@@ -353,6 +357,7 @@ def ivreg_ss(
         region_cluster=region_cluster,
         sector_cluster=sector_cluster,
     )
+    _design.check_share_sum(d.shares, d.z, d.w, stacklevel=3)
     return _fit(
         d,
         iv=True,
