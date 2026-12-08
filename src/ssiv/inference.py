@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from . import _design
-from ._linalg import independent_columns, matrix_rank, wls_coef, wls_residuals
+from ._linalg import independent_columns, wls_coef
 
 METHODS = ("homosk", "ehw", "region_cluster", "akm", "akm0")
 LABELS = {
@@ -69,6 +69,18 @@ class ShiftShareResult:
 
     def conf_int(self) -> pd.DataFrame:
         return self.table[["ci_low", "ci_high"]]
+
+    def to_latex(self, **kwargs) -> str:
+        """This result as a LaTeX table (see :func:`ssiv.regression_table`)."""
+        from .tables import regression_table
+
+        return regression_table([self], format="latex", **kwargs)
+
+    def to_markdown(self, **kwargs) -> str:
+        """This result as a Markdown table (see :func:`ssiv.regression_table`)."""
+        from .tables import regression_table
+
+        return regression_table([self], format="markdown", **kwargs)
 
     def summary(self) -> str:
         lvl = int(round((1 - self.alpha) * 100))
@@ -137,21 +149,30 @@ def _fit(
     ms = _methods(method)
     if "region_cluster" in ms and d.region_cluster is None:
         raise ValueError("method 'region_cluster' needs region_cluster=")
-    w, z = d.w, d.z
+    w = d.w
     n = d.n
-    xd = wls_residuals(d.x, z, w)
-    yd = wls_residuals(d.y, z, w)
-    rd = wls_residuals(d.endog, z, w) if iv else xd
+    xd = d.part.resid(d.x)
+    yd = d.part.resid(d.y)
+    rd = d.part.resid(d.endog) if iv else xd
     den = float(np.sum(w * xd * rd))
     scale = max(float(np.sum(w * d.x**2)), np.finfo(float).tiny)
     if float(np.sum(w * xd**2)) <= 1e-12 * scale or den == 0:
-        raise ValueError("the shift-share variable has no variation after partialling out controls")
+        raise ValueError(
+            "the shift-share variable has no variation after partialling out the controls"
+            + (" and fixed effects" if d.fe is not None else "")
+            + "; this happens when they absorb the shocks' variation, e.g. shocks that vary "
+            "only by period together with period effects"
+        )
     beta = float(np.sum(w * xd * yd) / den)
     e = yd - beta * rd
-    p_reg = matrix_rank(z) + 1
+    p_reg = d.k_controls() + 1
+    p_cl = d.k_controls(cluster=True) + 1
     stata = small_sample == "stata"
     zcrit = _ND.inv_cdf(1 - alpha / 2)
     notes: list[str] = []
+    if d.dropped_controls:
+        dropped = ", ".join(d.dropped_controls)
+        notes.append(f"controls collinear with the fixed effects dropped: {dropped}")
 
     rows = {}
 
@@ -172,7 +193,7 @@ def _fit(
         g = d.region_cluster
         n_g = len(pd.unique(g))
         v = float(np.sum(_cluster_sums(w * xd * e, g) ** 2)) / den**2
-        corr = n_g / (n_g - 1) * (n - 1) / (n - p_reg) if stata else 1.0
+        corr = n_g / (n_g - 1) * (n - 1) / (n - p_cl) if stata else 1.0
         rows["region_cluster"] = normal_row(v * corr)
 
     n_dropped = 0
@@ -255,6 +276,7 @@ def reg_ss(
     alpha: float = 0.05,
     beta0: float = 0.0,
     small_sample: SmallSample = "stata",
+    absorb=None,
 ) -> ShiftShareResult:
     """OLS of ``y`` on a shift-share regressor ``x`` and controls.
 
@@ -288,7 +310,16 @@ def reg_ss(
         ``n - p``, HC1, and ``G/(G-1) (n-1)/(n-p)`` for clusters); ``"none"``
         uses none. AKM and AKM0 never use a correction. The default matches
         ``ShiftShareSE::reg_ss``.
+    absorb:
+        Column name(s) of fixed effects to absorb, e.g. ``["region", "year"]``.
+        They are removed by weighted alternating projections instead of
+        dummies, which is much faster with many levels; the intercept is
+        absorbed too. Estimates equal those with dummies. Small-sample
+        corrections count the degrees of freedom of the fixed effects, except
+        those nested in the region clusters (as fixest and reghdfe do).
 
+    Notes
+    -----
     Warns (:class:`ssiv.IncompleteSharesWarning`) when the shares do not sum to
     a constant and their sum is not among the controls.
     """
@@ -303,8 +334,9 @@ def reg_ss(
         weights=weights,
         region_cluster=region_cluster,
         sector_cluster=sector_cluster,
+        absorb=absorb,
     )
-    _design.check_share_sum(d.shares, d.z, d.w, stacklevel=3)
+    _design.check_share_sum(d.shares, d.part, d.w, stacklevel=3)
     return _fit(
         d,
         iv=False,
@@ -333,6 +365,7 @@ def ivreg_ss(
     alpha: float = 0.05,
     beta0: float = 0.0,
     small_sample: SmallSample = "none",
+    absorb=None,
 ) -> ShiftShareResult:
     """IV regression of ``y`` on ``endog`` with a shift-share ``instrument``.
 
@@ -356,8 +389,9 @@ def ivreg_ss(
         weights=weights,
         region_cluster=region_cluster,
         sector_cluster=sector_cluster,
+        absorb=absorb,
     )
-    _design.check_share_sum(d.shares, d.z, d.w, stacklevel=3)
+    _design.check_share_sum(d.shares, d.part, d.w, stacklevel=3)
     return _fit(
         d,
         iv=True,

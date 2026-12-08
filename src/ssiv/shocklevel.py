@@ -9,7 +9,7 @@ shock level is then valid under quasi-random assignment of shocks.
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from statistics import NormalDist
 
 import numpy as np
@@ -31,6 +31,7 @@ def aggregate(
     categorical: Sequence[str] | None = None,
     intercept: bool = True,
     weights=None,
+    absorb=None,
 ) -> pd.DataFrame:
     """Exposure-weighted shock-level aggregates (the ``ssaggregate`` step).
 
@@ -47,10 +48,11 @@ def aggregate(
         categorical=categorical,
         intercept=intercept,
         weights=weights,
+        absorb=absorb,
     )[0]
 
 
-def _aggregate(data, *, shares, variables, controls, categorical, intercept, weights):
+def _aggregate(data, *, shares, variables, controls, categorical, intercept, weights, absorb=None):
     """:func:`aggregate`, also returning the design (for checks on the sample used)."""
     items = list(variables.items()) if isinstance(variables, dict) else [(v, v) for v in variables]
     if not items:
@@ -73,12 +75,13 @@ def _aggregate(data, *, shares, variables, controls, categorical, intercept, wei
         categorical=categorical,
         intercept=intercept,
         weights=weights,
+        absorb=absorb,
     )
     sh = d.shares
     s_n = sh.T @ d.w
     out = {"s_n": s_n}
     for name, col in cols.items():
-        vd = wls_residuals(col.to_numpy()[d.rows], d.z, d.w)
+        vd = d.part.resid(col.to_numpy()[d.rows])
         with np.errstate(divide="ignore", invalid="ignore"):
             out[name] = (sh.T @ (d.w * vd)) / s_n
     df = pd.DataFrame(out, index=pd.Index(d.sector_names, name="sector"))
@@ -103,6 +106,20 @@ class ShockLevelResult:
     alpha: float
     data: pd.DataFrame
     n_obs: int | None = None
+    notes: list[str] = field(default_factory=list)
+    name: str | None = None
+
+    def to_latex(self, **kwargs) -> str:
+        """This result as a LaTeX table (see :func:`ssiv.regression_table`)."""
+        from .tables import regression_table
+
+        return regression_table([self], format="latex", **kwargs)
+
+    def to_markdown(self, **kwargs) -> str:
+        """This result as a Markdown table (see :func:`ssiv.regression_table`)."""
+        from .tables import regression_table
+
+        return regression_table([self], format="markdown", **kwargs)
 
     def summary(self) -> pd.Series:
         return pd.Series(
@@ -123,9 +140,9 @@ class ShockLevelResult:
         )
 
     def __repr__(self) -> str:
-        return "Shock-level IV (Borusyak, Hull and Jaravel)\n" + self.summary().to_string(
-            float_format=lambda v: f"{v:.6g}"
-        )
+        body = self.summary().to_string(float_format=lambda v: f"{v:.6g}")
+        tail = "".join(f"\nNote: {n}" for n in self.notes)
+        return "Shock-level IV (Borusyak, Hull and Jaravel)\n" + body + tail
 
 
 def shock_level_iv(
@@ -139,6 +156,7 @@ def shock_level_iv(
     categorical: Sequence[str] | None = None,
     intercept: bool = True,
     weights=None,
+    absorb=None,
     shock_controls: pd.DataFrame | np.ndarray | None = None,
     shock_constant: bool = False,
     sector_cluster=None,
@@ -165,7 +183,11 @@ def shock_level_iv(
     sector_cluster:
         Cluster labels for sectors (e.g. 3-digit industries); otherwise
         heteroskedasticity-robust standard errors at the shock level.
+    absorb:
+        Location-level fixed effects to absorb (see :func:`ssiv.reg_ss`).
 
+    Notes
+    -----
     Standard errors use no small-sample correction. Warns
     (:class:`ssiv.IncompleteSharesWarning`) when the shares do not sum to a
     constant and their sum is not among the location-level controls.
@@ -180,6 +202,7 @@ def shock_level_iv(
         categorical=categorical,
         intercept=intercept,
         weights=weights,
+        absorb=absorb,
         shock_controls=shock_controls,
         shock_constant=shock_constant,
         sector_cluster=sector_cluster,
@@ -200,6 +223,7 @@ def _shock_level_iv(
     categorical,
     intercept,
     weights,
+    absorb,
     shock_controls,
     shock_constant,
     sector_cluster,
@@ -217,9 +241,10 @@ def _shock_level_iv(
         categorical=categorical,
         intercept=intercept,
         weights=weights,
+        absorb=absorb,
     )
     if stacklevel is not None:
-        _design.check_share_sum(d.shares, d.z, d.w, stacklevel=stacklevel)
+        _design.check_share_sum(d.shares, d.part, d.w, stacklevel=stacklevel)
     pos = sh.columns.get_indexer(agg.index)
     g = g_all[pos]
     s = agg["s_n"].to_numpy()
@@ -260,6 +285,23 @@ def _shock_level_iv(
     pi_se = float(np.sqrt(np.sum(csum(s * gt * u) ** 2)) / sgg)
     wn = s / s.sum()
     agg = agg.assign(g=g)
+    f_first = (pi / pi_se) ** 2
+    eff = float(1.0 / np.sum(wn**2))
+    notes = []
+    if f_first < 10:
+        notes.append(
+            "weak first stage (shock-level F < 10): AKM0 intervals from ivreg_ss remain valid "
+            "with weak instruments"
+        )
+    if eff < 20:
+        notes.append(
+            f"few effective shocks ({eff:.1f}): shock-level asymptotics may be unreliable; "
+            "see shock_summary and BHJ (2025), checklist step 5"
+        )
+    if d.dropped_controls:
+        notes.append(
+            "controls collinear with the fixed effects dropped: " + ", ".join(d.dropped_controls)
+        )
     return ShockLevelResult(
         beta=beta,
         se=se,
@@ -268,11 +310,13 @@ def _shock_level_iv(
         ci_high=beta + zc * se,
         first_stage_coef=pi,
         first_stage_se=pi_se,
-        first_stage_f=(pi / pi_se) ** 2,
+        first_stage_f=f_first,
         n_shocks=len(g),
-        effective_n_shocks=float(1.0 / np.sum(wn**2)),
+        effective_n_shocks=eff,
         largest_weight=float(wn.max()),
         alpha=alpha,
         data=agg,
         n_obs=d.n,
+        notes=notes,
+        name=endog if isinstance(endog, str) else None,
     )

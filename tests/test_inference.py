@@ -131,6 +131,7 @@ def test_singleton_sector_clusters_equal_no_clustering(sim):
     assert a.se["akm"] == pytest.approx(b.se["akm"])
 
 
+@pytest.mark.filterwarnings("ignore::ssiv.ShareDataWarning")  # duplicated column
 def test_collinear_shares_are_dropped_with_warning(sim):
     data, sh, g, cl = sim
     base = ssiv.reg_ss(data, y="y", x="z", shares=sh, method=["akm", "akm0"])

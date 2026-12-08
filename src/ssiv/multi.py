@@ -19,7 +19,7 @@ import numpy as np
 import pandas as pd
 
 from . import _design
-from ._linalg import Partial, wls_residuals
+from ._linalg import wls_residuals
 from ._stats import norm_crit, norm_sf2
 from .instrument import align_shocks
 
@@ -57,6 +57,18 @@ class MultiShockResult:
     def se(self) -> pd.Series:
         return self.table["se"]
 
+    def to_latex(self, **kwargs) -> str:
+        """This result as a LaTeX table (see :func:`ssiv.regression_table`)."""
+        from .tables import regression_table
+
+        return regression_table([self], format="latex", **kwargs)
+
+    def to_markdown(self, **kwargs) -> str:
+        """This result as a Markdown table (see :func:`ssiv.regression_table`)."""
+        from .tables import regression_table
+
+        return regression_table([self], format="markdown", **kwargs)
+
     def __repr__(self) -> str:
         head = (
             "Shift-share IV with several instruments (BHJ 2025, Appendix B.1)\n"
@@ -85,6 +97,7 @@ def multi_shock_iv(
     categorical: Sequence[str] | None = None,
     intercept: bool = True,
     weights=None,
+    absorb=None,
     sector_cluster=None,
     alpha: float = 0.05,
     beta0: float | Sequence[float] = 0.0,
@@ -116,6 +129,8 @@ def multi_shock_iv(
     beta0:
         Null value(s) for the p-values.
 
+    Notes
+    -----
     No small-sample correction is applied.
     """
     endog = list(endog)
@@ -151,10 +166,12 @@ def multi_shock_iv(
         categorical=categorical,
         intercept=intercept,
         weights=weights,
+        absorb=absorb,
+        check_shares=False,
     )
     w = d.w
     xmat = np.column_stack([c.to_numpy()[d.rows] for c in xcols])
-    part = Partial(d.z, w)
+    part = d.part
     yp = part.resid(d.y)
     xp = part.resid(xmat)
     names = [e if isinstance(e, str) else f"x{j}" for j, e in enumerate(endog)]
@@ -171,7 +188,7 @@ def multi_shock_iv(
     for r in range(r_n):
         a = d.shares[:, r * k_n : (r + 1) * k_n]
         if not warned:
-            warned = _design.check_share_sum(a, d.z, w, stacklevel=3)
+            warned = _design.check_share_sum(a, d.part, w, stacklevel=3)
         s_r = a.T @ w
         pos = s_r > 0
         if not pos.any():

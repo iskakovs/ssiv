@@ -137,6 +137,8 @@ def shock_summary(
         a constant and these controls (weighted by ``s_n``), the variation the
         design uses once the controls are included.
 
+    Notes
+    -----
     Weighted SDs and percentiles follow Stata's conventions for analytic
     weights. Sectors with zero total exposure are left out.
     """
@@ -250,6 +252,7 @@ def balance_units(
     categorical: Sequence[str] | None = None,
     intercept: bool = True,
     weights=None,
+    absorb=None,
     shock_controls=None,
     shock_constant: bool = False,
     sector_cluster=None,
@@ -283,6 +286,7 @@ def balance_units(
             categorical=categorical,
             intercept=intercept,
             weights=weights,
+            absorb=absorb,
             shock_controls=shock_controls,
             shock_constant=shock_constant,
             sector_cluster=sector_cluster,

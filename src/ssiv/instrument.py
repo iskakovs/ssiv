@@ -16,16 +16,45 @@ def _as_frame(shares) -> pd.DataFrame:
 
 
 def align_shocks(shares, shocks) -> np.ndarray:
-    """Shock values ordered like the share columns (by label when both are labelled)."""
+    """Shock values ordered like the share columns (by label when both are labelled).
+
+    A missing shock is an error when the sector has nonzero shares, and is set
+    to zero otherwise (it cannot affect the instrument).
+    """
     sh = _as_frame(shares)
-    if isinstance(shocks, pd.Series) and isinstance(shares, pd.DataFrame):
+    labelled = isinstance(shares, pd.DataFrame) and not isinstance(sh.columns, pd.RangeIndex)
+    if isinstance(shocks, pd.Series) and labelled:
+        if shocks.index.has_duplicates:
+            dup = shocks.index[shocks.index.duplicated()].unique().tolist()
+            raise ValueError(f"shocks have duplicate sector labels, e.g. {dup[:3]}")
         missing = [c for c in sh.columns if c not in shocks.index]
         if missing:
-            raise KeyError(f"no shock for {len(missing)} sector(s), e.g. {missing[:3]}")
-        return shocks.loc[sh.columns].to_numpy(float)
-    g = np.asarray(shocks, float)
-    if g.ndim != 1 or g.shape[0] != sh.shape[1]:
-        raise ValueError("shocks must have one value per column of shares")
+            hint = ""
+            extra = [c for c in shocks.index if c not in set(sh.columns)]
+            if extra:
+                hint = (
+                    f"; the shocks have {len(extra)} label(s) not among the share columns, "
+                    f"e.g. {extra[:3]} (check that both use the same sector codes and types)"
+                )
+            raise KeyError(f"no shock for {len(missing)} share column(s), e.g. {missing[:3]}{hint}")
+        g = shocks.loc[sh.columns].to_numpy(float)
+    else:
+        g = np.asarray(shocks, float)
+        if g.ndim != 1 or g.shape[0] != sh.shape[1]:
+            raise ValueError(
+                f"shocks must have one value per column of shares "
+                f"({sh.shape[1]} columns, got {np.size(g)} values)"
+            )
+    nan = np.isnan(g)
+    if nan.any():
+        used = nan & (np.nan_to_num(np.abs(sh.to_numpy(float))).sum(axis=0) > 0)
+        if used.any():
+            names = list(sh.columns[used][:3])
+            raise ValueError(
+                f"{int(used.sum())} sector(s) with nonzero shares have a missing shock, "
+                f"e.g. {names}; drop those share columns or supply the shocks"
+            )
+        g = np.where(nan, 0.0, g)
     return g
 
 
@@ -64,6 +93,69 @@ def share_sum(shares, by=None) -> pd.Series | pd.DataFrame:
         raise ValueError("by must have one label per row of shares")
     cols = {f"share_sum_{v}": total.where(lab == v, 0.0) for v in pd.unique(lab)}
     return pd.DataFrame(cols, index=sh.index)
+
+
+def shares_from_long(
+    long: pd.DataFrame,
+    *,
+    unit,
+    sector: str,
+    share: str,
+    data: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """Build the wide share matrix from long data (one row per unit and sector).
+
+    Parameters
+    ----------
+    long:
+        Data with one row per (unit, sector) pair with a nonzero share; pairs
+        that are absent get a share of zero.
+    unit:
+        Column (or list of columns, e.g. ``["region", "year"]``) identifying the
+        observation the shares belong to.
+    sector, share:
+        Columns with the sector label and the share.
+    data:
+        The regression data. If given, rows are put in the order of ``data``
+        (matched on the ``unit`` columns, which ``data`` must contain) and get
+        its index, ready to pass as ``shares=``. Units of ``data`` absent from
+        ``long`` get zero shares.
+
+    Returns
+    -------
+    DataFrame with one row per unit and one column per sector (sorted).
+    """
+    ucols = [unit] if isinstance(unit, str) else list(unit)
+    need = ucols + [sector, share]
+    miss = [c for c in need if c not in long.columns]
+    if miss:
+        raise KeyError(f"columns not found in long: {miss}")
+    dup = long.duplicated(subset=ucols + [sector])
+    if dup.any():
+        ex = [
+            v.item() if hasattr(v, "item") else v for v in long.loc[dup, ucols + [sector]].iloc[0]
+        ]
+        raise ValueError(f"{int(dup.sum())} duplicated (unit, sector) pair(s), e.g. {ex}")
+    wide = long.pivot_table(
+        index=ucols, columns=sector, values=share, aggfunc="sum", fill_value=0.0
+    ).astype(float)
+    wide.columns.name = None
+    if data is None:
+        return wide
+    dmiss = [c for c in ucols if c not in data.columns]
+    if dmiss:
+        raise KeyError(f"data has no column(s) {dmiss} to match the units")
+    keys = pd.MultiIndex.from_frame(data[ucols]) if len(ucols) > 1 else pd.Index(data[ucols[0]])
+    if keys.has_duplicates:
+        raise ValueError("data has several rows for the same unit; units must be unique")
+    out = wide.reindex(keys, fill_value=0.0)
+    absent = ~keys.isin(wide.index)
+    if absent.any():
+        warnings.warn(
+            f"{int(absent.sum())} unit(s) of data have no shares in long; their shares are 0",
+            stacklevel=2,
+        )
+    return out.set_axis(data.index, axis=0)
 
 
 def share_aggregate(shares, values) -> pd.DataFrame:

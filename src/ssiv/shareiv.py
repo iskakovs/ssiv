@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 
 from . import _design
-from ._linalg import Partial, independent_columns
+from ._linalg import independent_columns
 from ._stats import chi2_sf, norm_crit, norm_sf2
 from .instrument import align_shocks
 
@@ -61,6 +61,19 @@ class ShareIVResult:
     alpha: float
     beta0: float
     notes: list[str] = field(default_factory=list)
+    name: str | None = None
+
+    def to_latex(self, **kwargs) -> str:
+        """This result as a LaTeX table (see :func:`ssiv.regression_table`)."""
+        from .tables import regression_table
+
+        return regression_table([self], format="latex", **kwargs)
+
+    def to_markdown(self, **kwargs) -> str:
+        """This result as a Markdown table (see :func:`ssiv.regression_table`)."""
+        from .tables import regression_table
+
+        return regression_table([self], format="markdown", **kwargs)
 
     def summary(self) -> pd.Series:
         keys = [
@@ -95,11 +108,14 @@ class _Prepared:
     s: np.ndarray  # sqrt(w)-scaled, partialled-out shares (n x K)
     n: int
     p_exog: int
+    p_exog_cluster: int
     codes: np.ndarray | None
     n_groups: int
 
 
-def _prepare(data, *, y, endog, shares, controls, categorical, intercept, weights, region_cluster):
+def _prepare(
+    data, *, y, endog, shares, controls, categorical, intercept, weights, region_cluster, absorb
+):
     d = _design.build(
         data,
         y=y,
@@ -109,9 +125,10 @@ def _prepare(data, *, y, endog, shares, controls, categorical, intercept, weight
         categorical=categorical,
         intercept=intercept,
         weights=weights,
+        absorb=absorb,
         region_cluster=region_cluster,
     )
-    part = Partial(d.z, d.w)
+    part = d.part
     sw = part.sw
     s_raw = d.shares
     st = part.resid(s_raw)
@@ -124,7 +141,8 @@ def _prepare(data, *, y, endog, shares, controls, categorical, intercept, weight
         x=sw * part.resid(d.endog),
         s=sw[:, None] * st,
         n=d.n,
-        p_exog=part.rank,
+        p_exog=d.k_controls(),
+        p_exog_cluster=d.k_controls(cluster=True),
         codes=codes,
         n_groups=n_groups,
     )
@@ -157,7 +175,8 @@ def _corr(pr: _Prepared, k_reg: int, small_sample: str) -> float:
     n = pr.n
     if pr.codes is not None:
         g = pr.n_groups
-        return g / (g - 1) * (n - 1) / (n - k_reg)
+        k_cl = k_reg - (pr.p_exog - pr.p_exog_cluster)
+        return g / (g - 1) * (n - 1) / (n - k_cl)
     return n / (n - k_reg)
 
 
@@ -198,6 +217,7 @@ def share_iv(
     categorical: Sequence[str] | None = None,
     intercept: bool = True,
     weights=None,
+    absorb=None,
     region_cluster=None,
     estimator: Estimator = "2sls",
     fuller: float = 1.0,
@@ -221,6 +241,8 @@ def share_iv(
         ``"stata"`` scales the variance by ``n/(n-k)`` (or
         ``G/(G-1) (n-1)/(n-k)`` with clusters); ``"none"`` does not.
 
+    Notes
+    -----
     Shares with no variation after the controls, or collinear with earlier
     shares (e.g. one share when shares sum to one and there is an
     intercept), are dropped.
@@ -238,6 +260,7 @@ def share_iv(
         categorical=categorical,
         intercept=intercept,
         weights=weights,
+        absorb=absorb,
         region_cluster=region_cluster,
     )
     keep = _usable(pr.s, s_raw)
@@ -317,6 +340,7 @@ def share_iv(
         alpha=alpha,
         beta0=beta0,
         notes=notes,
+        name=endog if isinstance(endog, str) else None,
     )
 
 
@@ -331,6 +355,7 @@ def compare_share_estimators(
     categorical: Sequence[str] | None = None,
     intercept: bool = True,
     weights=None,
+    absorb=None,
     region_cluster=None,
     fuller: float = 1.0,
     small_sample: SmallSample = "stata",
@@ -357,6 +382,7 @@ def compare_share_estimators(
         categorical=categorical,
         intercept=intercept,
         weights=weights,
+        absorb=absorb,
         region_cluster=region_cluster,
     )
     zc = norm_crit(alpha)
@@ -377,6 +403,7 @@ def compare_share_estimators(
         categorical=categorical,
         intercept=intercept,
         weights=weights,
+        absorb=absorb,
         region_cluster=region_cluster,
         small_sample=small_sample,
         alpha=alpha,
@@ -412,6 +439,7 @@ def balance_shares(
     categorical: Sequence[str] | None = None,
     intercept: bool = True,
     weights=None,
+    absorb=None,
     region_cluster=None,
     small_sample: SmallSample = "stata",
 ) -> pd.DataFrame:
@@ -445,19 +473,21 @@ def balance_shares(
             categorical=categorical,
             intercept=intercept,
             weights=weights,
+            absorb=absorb,
             region_cluster=region_cluster,
         )
-        part = Partial(d.z, d.w)
+        part = d.part
         w = d.w
         yt = part.resid(d.y)
         st = part.resid(d.shares)
         ss = np.sum(w[:, None] * st * st, axis=0)
         n = d.n
-        k_reg = part.rank + 1
+        k_reg = d.k_controls() + 1
         if d.region_cluster is not None:
             codes, uniq = pd.factorize(d.region_cluster)
             g = len(uniq)
-            corr = g / (g - 1) * (n - 1) / (n - k_reg) if small_sample == "stata" else 1.0
+            k_cl = d.k_controls(cluster=True) + 1
+            corr = g / (g - 1) * (n - 1) / (n - k_cl) if small_sample == "stata" else 1.0
         else:
             codes, g = None, 0
             corr = n / (n - k_reg) if small_sample == "stata" else 1.0

@@ -51,9 +51,10 @@ jobs:
       - run: pytest
 
   validation:
-    # Reproduce published results on the Autor-Dorn-Hanson data: ShiftShareSE (AKM/AKM0)
-    # and Goldsmith-Pinkham, Sorkin and Swift (Rotemberg weights); cross-check the
-    # share-instrument estimators against linearmodels.
+    # Reproduce published results on the Autor-Dorn-Hanson data: ShiftShareSE (AKM/AKM0),
+    # Goldsmith-Pinkham, Sorkin and Swift (Rotemberg weights) and the ssaggregate examples
+    # of Borusyak, Hull and Jaravel (shock-level IV); cross-check the share-instrument
+    # estimators against linearmodels.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -65,12 +66,15 @@ jobs:
         run: bash scripts/fetch_adh.sh "$RUNNER_TEMP/adh"
       - name: Fetch GPSS replication data
         run: bash scripts/fetch_gpss.sh "$RUNNER_TEMP/gpss"
+      - name: Fetch BHJ (ssaggregate) example data
+        run: bash scripts/fetch_bhj.sh "$RUNNER_TEMP/bhj"
       - run: pip install -e ".[dev,plot]" linearmodels
-      - name: Validate against ShiftShareSE and GPSS
+      - name: Validate against ShiftShareSE, GPSS and BHJ
         run: >-
           SSIV_ADH_DIR="$RUNNER_TEMP/adh" SSIV_GPSS_DIR="$RUNNER_TEMP/gpss"
+          SSIV_BHJ_DIR="$RUNNER_TEMP/bhj"
           pytest -v tests/test_adh_validation.py tests/test_gpss_validation.py
-          tests/test_shares.py tests/test_readme_and_example.py
+          tests/test_bhj_validation.py tests/test_shares.py tests/test_readme_and_example.py
 
   installed-package:
     name: installed package (${{ matrix.os }})

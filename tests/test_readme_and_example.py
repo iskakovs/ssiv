@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def test_readme_examples_run(capsys):
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     blocks = re.findall(r"```python\n(.*?)```", text, re.S)
-    assert len(blocks) == 2
+    assert len(blocks) == 3
     ns: dict = {}
     exec(compile(blocks[0], "README.md", "exec"), ns)
     out = capsys.readouterr().out
@@ -21,6 +21,9 @@ def test_readme_examples_run(capsys):
     out = capsys.readouterr().out
     for s in ("effective_n_shocks", "pre_trend", "y_lag", "LIML", "Appendix B.1"):
         assert s in out
+    exec(compile(blocks[2], "README.md", "exec"), ns)  # panel with fixed effects
+    out = capsys.readouterr().out
+    assert "Two-way FE" in out and "SE: AKM" in out
 
 
 @pytest.mark.skipif(not os.environ.get("SSIV_ADH_DIR"), reason="set SSIV_ADH_DIR to run")

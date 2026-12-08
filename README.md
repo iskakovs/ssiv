@@ -5,12 +5,16 @@
 [![Python](https://img.shields.io/pypi/pyversions/ssiv.svg)](https://pypi.org/project/ssiv/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/iskakovs/ssiv/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24291795.svg)](https://doi.org/10.5281/zenodo.24291795)
+[![Docs](https://img.shields.io/badge/docs-iskakovs.github.io%2Fssiv-blue)](https://iskakovs.github.io/ssiv/)
 
 **Shift-share (Bartik) instrumental variables in Python**: exposure-robust inference
 (AKM / AKM0), Rotemberg weights, shock-level estimation, and the diagnostics of both
-checklists in Borusyak, Hull and Jaravel's (2025) practical guide, in one package.
+checklists in Borusyak, Hull and Jaravel's (2025) practical guide, in one package. With
+high-dimensional fixed effects, data checks and publication tables.
 
-> Status: alpha (v0.2.0). The API may change before 1.0.
+**Documentation, recipes and plots: <https://iskakovs.github.io/ssiv/>**
+
+> Status: alpha (v0.3.0). The API may change before 1.0.
 
 ## Why
 
@@ -30,8 +34,9 @@ Borusyak, Hull and Jaravel's (2025) *practical guide* turns this literature into
 checklists, one for designs that rest on many exogenous shocks and one for designs that
 rest on exogenous shares. These methods are implemented in R, Stata, MATLAB and Julia,
 but not in Python. `ssiv` brings them to Python, together with both checklists,
-implemented from the papers and validated against the authors' published results
-(see Validation below).
+implemented from the papers and validated against three published sources: ShiftShareSE,
+the Goldsmith-Pinkham–Sorkin–Swift replication files, and Borusyak–Hull–Jaravel's
+`ssaggregate` examples (see Validation below).
 
 ## Install
 
@@ -45,7 +50,8 @@ The development version from GitHub:
 pip install "ssiv @ git+https://github.com/iskakovs/ssiv"
 ```
 
-Python 3.11+, with `numpy` and `pandas` only.
+Python 3.11+, with `numpy` and `pandas` only. For the plots, `pip install "ssiv[plot]"`
+(adds matplotlib).
 
 ## Quick start
 
@@ -173,12 +179,54 @@ exogenous-shocks checklist. There are about 184 effective industry-period shocks
 effective 3-digit clusters. Adding the share-sum control by period, as the guide
 recommends, moves the IV estimate for total employment from −0.77 to −0.15.
 
+## Panels, fixed effects and tables
+
+Every estimator takes `absorb=` for high-dimensional fixed effects (removed by
+alternating projections, with the same results as dummies), and `regression_table`
+puts results side by side as LaTeX or Markdown:
+
+```python
+data, shares, shocks, sectors = ssiv.datasets.simulate()  # region x period panel
+share_sums = ssiv.share_sum(shares, by=data["period"])  # incomplete shares, by period
+data = data.join(share_sums)
+controls = ["c", *share_sums.columns]
+groups = sectors["group"].to_numpy()  # correlated shocks within groups
+
+iv = ssiv.ivreg_ss(
+    data,
+    y="y",
+    endog="x",
+    instrument="z",
+    shares=shares,
+    controls=controls,
+    absorb=["region", "period"],
+    region_cluster="state",
+    sector_cluster=groups,
+)
+sl = ssiv.shock_level_iv(
+    data,
+    y="y",
+    endog="x",
+    shares=shares,
+    shocks=shocks,
+    controls=controls,
+    absorb="region",
+    sector_cluster=groups,
+)
+print(ssiv.regression_table([iv, sl], names=["Two-way FE", "Shock level"], se=("akm",)))
+```
+
+The [documentation](https://iskakovs.github.io/ssiv/) has recipes for typical designs:
+panels with incomplete shares, balance tests, Rotemberg diagnostics with plots, several
+instruments and interactions, and building instruments.
+
 ## What is included
 
 | Function | What it does | Reference |
 |---|---|---|
 | `reg_ss` | OLS with a shift-share regressor | AKM (2019) |
 | `ivreg_ss` | IV with a shift-share instrument | AKM (2019) |
+| `absorb=` (all estimators) | High-dimensional fixed effects by alternating projections | — |
 | `aggregate` | Exposure-weighted shock-level aggregates (the `ssaggregate` step) | BHJ (2022) |
 | `shock_level_iv` | Shock-level IV with robust or clustered errors, first-stage F, effective number of shocks | BHJ (2022) |
 | `multi_shock_iv` | Several shift-share instruments (different shares, same shock level), exposure-robust covariance | BHJ (2025, B.1) |
@@ -191,6 +239,9 @@ recommends, moves the IV estimate for total employment from −0.77 to −0.15.
 | `bartik`, `share_sum`, `share_aggregate` | The instrument and its controls | BHJ (2022) |
 | `from_levels`, `bartik_leave_out`, `compound_shares`, `recenter` | Constructing instruments | BHJ (2025); Borusyak and Hull (2023) |
 | `recover_shocks` | Recover shocks from an aggregated instrument | — |
+| `shares_from_long` | Share matrix from long data (unit, sector, share) | — |
+| `regression_table`, `.to_latex()`, `.to_markdown()` | Tables for papers: several kinds of SEs, AKM0 intervals, shock-level diagnostics | — |
+| `datasets.simulate` | A synthetic region × period panel with a known effect | — |
 
 `reg_ss` and `ivreg_ss` report five kinds of inference side by side:
 
@@ -234,12 +285,25 @@ printed decimals:
 | Telephone apparatus | 0.066 | 0.066 | −0.315 | −0.315 |
 | Computer peripherals | 0.060 | 0.060 | −0.303 | −0.303 |
 
-To run both validations yourself (needs R to read the `.rda` files):
+Shock-level estimation reproduces the worked examples of Borusyak, Hull and Jaravel's
+`ssaggregate` ([R port](https://github.com/kylebutts/ssaggregate)) on their ADH data:
+the aggregates, the shock-level IV, a clustered subsample, the reduced form and a
+balance test (with fixest's small-sample factors applied for the comparison):
+
+| Shock-level regression | ssaggregate + fixest (R) | ssiv |
+|---|---|---|
+| IV estimate | −0.2977470 | −0.2977470 |
+| IV s.e. (robust) | 0.093369 | 0.093369 |
+| IV on g < 45, s.e. clustered by SIC3 | 0.13941964 | 0.13941964 |
+| Reduced form | −0.1927562 | −0.1927562 |
+
+To run the three validations yourself (two of them need R to read `.rda` files):
 
 ```bash
 bash scripts/fetch_adh.sh adh_data
 bash scripts/fetch_gpss.sh gpss_data
-SSIV_ADH_DIR=adh_data SSIV_GPSS_DIR=gpss_data pytest tests/test_adh_validation.py tests/test_gpss_validation.py
+bash scripts/fetch_bhj.sh bhj_data
+SSIV_ADH_DIR=adh_data SSIV_GPSS_DIR=gpss_data SSIV_BHJ_DIR=bhj_data pytest
 python examples/adh_replication.py adh_data
 ```
 
@@ -251,6 +315,7 @@ The test suite also checks:
     constant.
   * `multi_shock_iv` with one instrument equals `shock_level_iv`.
   * With several instruments, `multi_shock_iv` gives the location-level IV estimate.
+  * Absorbed fixed effects give the same estimates and standard errors as dummies.
   * AKM0 intervals invert the AKM0 test.
 * Cross-checks against
   [linearmodels](https://github.com/bashtage/linearmodels): 2SLS estimates and robust
@@ -272,12 +337,21 @@ The test suite also checks:
 * **AKM0** confidence sets come from inverting the test. When identification is weak the
   set can be unbounded; it is then reported as `(-inf, inf)` with a note. Its "standard
   error" is the set's length divided by `2z`, as in ShiftShareSE.
+* **Absorbed fixed effects** (`absorb=`): removed by weighted alternating projections.
+  Small-sample corrections count their degrees of freedom (exactly for one or two sets,
+  allowing for disconnected groups). Fixed effects nested in the region clusters are not
+  counted in clustered corrections, as in fixest and reghdfe.
 * **Shock-level IV**: without shock-level controls, the estimate is numerically identical
   to the location-level one. With incomplete shares, add `share_sum` as a location
-  control and set `shock_constant=True`.
+  control and set `shock_constant=True`. The reported `s_n` is the average exposure;
+  ssaggregate normalises it to sum to one. The two differ by a constant factor and give
+  identical estimates.
 * **Incomplete shares**: `reg_ss`, `ivreg_ss`, `shock_level_iv`, `balance_units` and
   `multi_shock_iv` warn (`IncompleteSharesWarning`) when the shares do not sum to a
   constant and their sum is not among the controls. Share-based tools do not warn.
+* **Share data**: `ShareDataWarning` flags missing shares (those rows are dropped),
+  negative shares and rows summing above one. Shocks are matched to share columns by
+  label, and mismatches raise an error naming the missing labels.
 * **Shock descriptives** use the importance weights `s_n = Σ_l e_l s_ln / Σ_l e_l`. The
   weighted SD and percentiles follow Stata's conventions for analytic weights.
 * **Share instruments**: robust variances of k-class estimators (LIML, Fuller) use the
@@ -291,10 +365,11 @@ The test suite also checks:
 
 ## Roadmap
 
+* A formula interface (`"y ~ c | region + year | x ~ z"`, as in pyfixest).
+* Sparse share matrices for very large problems.
 * Weak-instrument-robust (Anderson–Rubin) intervals for per-share estimates.
 * Many-instrument-robust estimators with share instruments (HFUL, MBTSLS).
 * Overidentified models with exposure-robust inference.
-* Integration with `pyfixest` for high-dimensional fixed effects.
 
 ## References
 

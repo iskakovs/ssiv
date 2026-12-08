@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.3.0 — 2026-12-08
+
+Fixed effects, data checks, tables, a third validation and a documentation site.
+
+* **Fixed effects**: every estimator takes `absorb=` (e.g. `["region", "year"]`).
+  High-dimensional fixed effects are removed by weighted alternating projections, with
+  the same estimates and standard errors as dummies. Small-sample corrections count
+  their degrees of freedom (exactly for two sets, with disconnected groups), and do not
+  count fixed effects nested in the region clusters, as fixest and reghdfe do.
+* **Data checks**: `ShareDataWarning` for missing shares (rows dropped), negative shares
+  and rows summing above one. Clearer errors when shocks do not match the share columns
+  (naming the missing labels), for missing shocks of used sectors, duplicate sector
+  labels and share matrices of the wrong length. Warnings now point at the user's line.
+  `shock_level_iv` notes a weak first stage or few effective shocks.
+* **Tables for papers**: `regression_table` puts results of `reg_ss`, `ivreg_ss`,
+  `shock_level_iv`, `multi_shock_iv` and `share_iv` side by side, with several kinds of
+  standard errors, AKM0 intervals and shock-level diagnostics, as LaTeX (booktabs),
+  Markdown or a DataFrame. Results also have `to_latex()` and `to_markdown()`.
+* **Long data**: `shares_from_long` builds the share matrix from (unit, sector, share)
+  rows, aligned to the regression data.
+* **Example data**: `ssiv.datasets.simulate()`, a region × period panel with a known
+  effect, used in the documentation.
+* **Validation**: shock-level estimation reproduces the worked examples of Borusyak, Hull
+  and Jaravel's `ssaggregate` on their ADH data (`tests/test_bhj_validation.py`,
+  `scripts/fetch_bhj.sh`), run in CI with the ShiftShareSE and GPSS validations.
+* **Documentation site** (MkDocs Material, deployed to GitHub Pages): the checklists,
+  recipes for typical designs, a notebook with the Rotemberg plots, the validation
+  results, conventions and the API reference. Every code block in the docs is tested.
+* `ShockLevelResult` and `ShareIVResult` record the treatment name; `ShockLevelResult`
+  has `notes`.
+* Removed the stray `ssiv-0.2.0.patch` from the repository.
+
 ## 0.2.0 — 2026-12-07
 
 The checklists of Borusyak, Hull and Jaravel (2025), "A Practical Guide to Shift-Share

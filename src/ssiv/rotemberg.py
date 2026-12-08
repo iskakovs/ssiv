@@ -18,7 +18,6 @@ import numpy as np
 import pandas as pd
 
 from . import _design
-from ._linalg import Partial
 from .instrument import align_shocks
 
 _CHUNK = 256  # share columns residualised at a time (bounds memory)
@@ -174,7 +173,15 @@ class RotembergResult:
             raise ValueError("kind must be 'beta_F' or 'visual_iv'")
         for k in top:
             if k in pts.index:
-                ax.annotate(str(k), (pts.at[k, xcol], pts.at[k, ycol]), fontsize=8)
+                ax.annotate(
+                    str(k),
+                    (pts.at[k, xcol], pts.at[k, ycol]),
+                    xytext=(3, 3),
+                    textcoords="offset points",
+                    fontsize=8,
+                    annotation_clip=False,
+                )
+        ax.margins(x=0.08)
         if kind == "beta_F":
             ax.legend(frameon=False, fontsize=8)
         return ax
@@ -222,6 +229,7 @@ def rotemberg(
     categorical: Sequence[str] | None = None,
     intercept: bool = True,
     weights=None,
+    absorb=None,
     region_cluster=None,
     small_sample: Literal["stata", "none"] = "stata",
     demean_shocks: bool = False,
@@ -269,11 +277,12 @@ def rotemberg(
         categorical=categorical,
         intercept=intercept,
         weights=weights,
+        absorb=absorb,
         region_cluster=region_cluster,
     )
     notes: list[str] = []
     w = d.w
-    part = Partial(d.z, w)
+    part = d.part
     yd = part.resid(d.y)
     xd = part.resid(d.endog)
     a = d.shares
@@ -303,7 +312,7 @@ def rotemberg(
 
     # Per-share first stages and reduced forms, a block of columns at a time.
     n, k_all = a.shape
-    p = part.rank + 1
+    p = d.k_controls(cluster=d.region_cluster is not None) + 1
     if d.region_cluster is not None:
         codes, uniq = pd.factorize(d.region_cluster)
         n_g = len(uniq)

@@ -29,6 +29,9 @@ SSIV_ADH_DIR=adh_data SSIV_GPSS_DIR=gpss_data pytest
 * **Every estimator has a test**: an exact identity, a closed form computed by hand, or a
   published result.
 * Keep the dependencies to `numpy` and `pandas` (`matplotlib` is optional, for plots).
+* Document new features in `docs/` (a recipe if it helps a typical design). Every Python
+  block in `docs/` and the README is run by the tests. Preview the site with
+  `pip install -e ".[docs]"` and `mkdocs serve`.
 
 ## Pull requests
 

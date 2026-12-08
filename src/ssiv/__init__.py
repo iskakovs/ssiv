@@ -20,14 +20,19 @@ Exogenous shares: diagnostics and estimators
   (Goldsmith-Pinkham, Sorkin and Swift, 2020).
 * :func:`share_iv`, :func:`compare_share_estimators`, :func:`balance_shares`.
 
+Reporting
+
+* :func:`regression_table` - several results side by side, as LaTeX or Markdown.
+
 Building instruments
 
-* :func:`bartik`, :func:`share_sum`, :func:`share_aggregate`,
+* :func:`shares_from_long`, :func:`bartik`, :func:`share_sum`, :func:`share_aggregate`,
   :func:`from_levels`, :func:`bartik_leave_out`, :func:`compound_shares`,
   :func:`recenter`, :func:`recover_shocks`.
 """
 
-from ._design import IncompleteSharesWarning
+from . import datasets
+from ._design import IncompleteSharesWarning, ShareDataWarning
 from ._version import __version__
 from .diagnostics import (
     HeterogeneityWeights,
@@ -54,11 +59,13 @@ from .instrument import (
     recover_shocks,
     share_aggregate,
     share_sum,
+    shares_from_long,
 )
 from .multi import MultiShockResult, ShiftShare, multi_shock_iv
 from .rotemberg import RotembergResult, rotemberg
 from .shareiv import ShareIVResult, balance_shares, compare_share_estimators, share_iv
 from .shocklevel import ShockLevelResult, aggregate, shock_level_iv
+from .tables import regression_table
 
 __all__ = [
     "METHODS",
@@ -68,6 +75,7 @@ __all__ = [
     "MultiShockResult",
     "RotembergResult",
     "ShareIVResult",
+    "ShareDataWarning",
     "SharesAndShocks",
     "ShiftShare",
     "ShiftShareResult",
@@ -82,6 +90,7 @@ __all__ = [
     "bartik_leave_out",
     "compare_share_estimators",
     "compound_shares",
+    "datasets",
     "from_levels",
     "heterogeneity_weights",
     "ivreg_ss",
@@ -89,10 +98,12 @@ __all__ = [
     "recenter",
     "recover_shocks",
     "reg_ss",
+    "regression_table",
     "rotemberg",
     "share_aggregate",
     "share_iv",
     "share_sum",
+    "shares_from_long",
     "shock_level_iv",
     "shock_summary",
 ]

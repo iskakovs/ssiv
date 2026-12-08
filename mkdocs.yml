@@ -1,0 +1,72 @@
+site_name: ssiv
+site_description: Shift-share (Bartik) instrumental variables in Python
+site_url: https://iskakovs.github.io/ssiv/
+repo_url: https://github.com/iskakovs/ssiv
+repo_name: iskakovs/ssiv
+edit_uri: edit/main/docs/
+copyright: MIT © 2026 Serik Iskakov
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.suggest
+  palette:
+    - scheme: default
+      primary: indigo
+      toggle:
+        icon: material/brightness-7
+        name: Dark mode
+    - scheme: slate
+      primary: indigo
+      toggle:
+        icon: material/brightness-4
+        name: Light mode
+
+nav:
+  - Home: index.md
+  - The checklists: checklists.md
+  - Recipes:
+      - "Region x period panel with incomplete shares": recipes/panel.md
+      - "Exogenous shocks - balance and diagnostics": recipes/exogenous-shocks.md
+      - "Exogenous shares - Rotemberg weights and alternatives": recipes/exogenous-shares.md
+      - "Several instruments, interactions, spillovers": recipes/several-instruments.md
+      - Building instruments: recipes/building.md
+      - Tables for papers: recipes/tables.md
+  - Plots (notebook): notebooks/plots.ipynb
+  - Validation: validation.md
+  - Conventions: conventions.md
+  - API reference: api.md
+  - Changelog: changelog.md
+
+plugins:
+  - search
+  - mkdocs-jupyter:
+      execute: true
+      include_source: true
+  - mkdocstrings:
+      handlers:
+        python:
+          paths: [src]
+          options:
+            docstring_style: numpy
+            show_root_heading: true
+            show_source: false
+            members_order: source
+            heading_level: 3
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.superfences
+  - pymdownx.snippets:
+      base_path: ["."]
+  - pymdownx.arithmatex:
+      generic: true
+
+extra_javascript:
+  - https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js

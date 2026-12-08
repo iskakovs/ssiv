@@ -9,15 +9,15 @@ abstract: >-
   shock-level estimation (Borusyak, Hull and Jaravel, 2022), and the exogenous-shocks
   and exogenous-shares checklists of Borusyak, Hull and Jaravel (2025), including
   exposure-robust inference with several shift-share instruments. Results are
-  validated against the published output of the R package ShiftShareSE and the
-  replication files of Goldsmith-Pinkham, Sorkin and Swift on the Autor, Dorn and
-  Hanson (2013) data.
+  validated against the published output of the R package ShiftShareSE, the
+  replication files of Goldsmith-Pinkham, Sorkin and Swift, and the worked examples of
+  Borusyak, Hull and Jaravel's ssaggregate on the Autor, Dorn and Hanson (2013) data.
 type: software
 authors:
   - family-names: Iskakov
     given-names: Serik
-version: 0.2.0
-date-released: 2026-12-07
+version: 0.3.0
+date-released: 2026-12-08
 doi: "10.5281/zenodo.24291795"
 identifiers:
   - type: doi

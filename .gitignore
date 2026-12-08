@@ -11,5 +11,11 @@ htmlcov/
 *.xlsx
 .ipynb_checkpoints/
 
+# documentation build
+site/
+.cache/
+
 # validation data (not distributed)
 adh_data/
+gpss_data/
+bhj_data/
