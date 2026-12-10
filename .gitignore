@@ -19,3 +19,6 @@ site/
 adh_data/
 gpss_data/
 bhj_data/
+
+# patch files used to deliver changes
+*.patch

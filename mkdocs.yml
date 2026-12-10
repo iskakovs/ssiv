@@ -29,6 +29,7 @@ nav:
   - Home: index.md
   - The checklists: checklists.md
   - Recipes:
+      - "Formulas (fixest/pyfixest syntax)": recipes/formulas.md
       - "Region x period panel with incomplete shares": recipes/panel.md
       - "Exogenous shocks - balance and diagnostics": recipes/exogenous-shocks.md
       - "Exogenous shares - Rotemberg weights and alternatives": recipes/exogenous-shares.md

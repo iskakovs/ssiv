@@ -45,8 +45,15 @@ def independent_columns(a: np.ndarray, tol: float = 1e-7) -> np.ndarray:
     n, k = a.shape
     norms = np.linalg.norm(a, axis=0)
     keep = norms > 0
-    if np.linalg.matrix_rank(a[:, keep]) == keep.sum():
+    if not keep.any():
         return keep
+    # Fast path: a column's residual off the other columns is at least the smallest
+    # singular value, so if that exceeds tol times the largest column norm, no column
+    # can be dropped by the rule below.
+    if keep.sum() <= n:
+        s_min = np.linalg.svd(a[:, keep], compute_uv=False)[-1]
+        if s_min > tol * norms[keep].max():
+            return keep
     basis = np.zeros((n, 0))
     for j in range(k):
         if not keep[j]:

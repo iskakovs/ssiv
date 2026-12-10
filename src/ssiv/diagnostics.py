@@ -182,6 +182,7 @@ def balance_shocks(
     weights=None,
     shock_controls=None,
     sector_cluster=None,
+    small_sample: str = "none",
 ) -> pd.DataFrame:
     """Shock-level balance tests (BHJ 2025, checklist step 6).
 
@@ -198,14 +199,19 @@ def balance_shocks(
         values drop that sector for that covariate.
     weights, shock_controls, sector_cluster:
         As in :func:`shock_summary`. Standard errors are
-        heteroskedasticity-robust, clustered by ``sector_cluster`` when given,
-        without small-sample correction.
+        heteroskedasticity-robust, clustered by ``sector_cluster`` when given.
+    small_sample:
+        ``"none"`` (default) or ``"stata"``, the corrections of Stata's
+        ``regress`` (``G/(G-1) (N-1)/(N-K)`` with clusters, ``N/(N-K)``
+        without; ``K`` counts the shock, the constant and the controls).
 
     Returns
     -------
     DataFrame indexed by covariate with columns ``coef``, ``se``, ``p`` and
     ``n_shocks``.
     """
+    if small_sample not in ("none", "stata"):
+        raise ValueError("small_sample must be 'none' or 'stata'")
     sh = _as_frame(shares)
     g = align_shocks(sh, shocks)
     s_n = _importance(sh, weights)
@@ -230,7 +236,14 @@ def balance_shocks(
         b = float(np.sum(s * gt * ct) / sgg)
         u = ct - b * gt
         sc = pd.Series(s * gt * u).groupby(cl[ok], sort=False).sum().to_numpy()
-        se = float(np.sqrt(np.sum(sc**2)) / sgg)
+        ssc = 1.0
+        if small_sample == "stata":
+            n_k, k_par = int(ok.sum()), 1 + np.linalg.matrix_rank(z)
+            if sector_cluster is not None:
+                ssc = len(sc) / (len(sc) - 1) * (n_k - 1) / (n_k - k_par)
+            else:
+                ssc = n_k / (n_k - k_par)
+        se = float(np.sqrt(np.sum(sc**2) * ssc) / sgg)
         rows[name] = {
             "coef": b,
             "se": se,

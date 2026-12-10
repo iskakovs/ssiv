@@ -74,7 +74,8 @@ jobs:
           SSIV_ADH_DIR="$RUNNER_TEMP/adh" SSIV_GPSS_DIR="$RUNNER_TEMP/gpss"
           SSIV_BHJ_DIR="$RUNNER_TEMP/bhj"
           pytest -v tests/test_adh_validation.py tests/test_gpss_validation.py
-          tests/test_bhj_validation.py tests/test_shares.py tests/test_readme_and_example.py
+          tests/test_bhj_validation.py tests/test_bhj2022_tables.py tests/test_shares.py
+          tests/test_readme_and_example.py
 
   installed-package:
     name: installed package (${{ matrix.os }})

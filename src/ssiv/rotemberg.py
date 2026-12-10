@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 
 from . import _design
+from . import formula as _formula
 from .instrument import align_shocks
 
 _CHUNK = 256  # share columns residualised at a time (bounds memory)
@@ -220,9 +221,10 @@ def _cluster_sum_rows(m: np.ndarray, codes: np.ndarray, n_groups: int) -> np.nda
 
 def rotemberg(
     data: pd.DataFrame,
+    formula: str | None = None,
     *,
-    y,
-    endog,
+    y=None,
+    endog=None,
     shares,
     shocks,
     controls: Sequence[str] | None = None,
@@ -250,6 +252,14 @@ def rotemberg(
 
     Parameters
     ----------
+    formula:
+        Alternative to ``y``, ``endog``, ``controls``, ``categorical`` and
+        ``absorb``, in fixest/pyfixest syntax: ``"y ~ c1 | region | x ~ z"``. Terms are
+        column names, ``C(var)`` or ``i(var)`` for categorical controls, ``0``
+        or ``-1`` to drop the intercept; the optional fixed-effects part takes
+        ``a + b`` and interactions ``a^b``. The formula may also come first and
+        the data second, as in pyfixest.
+        A named instrument column is checked against ``shares @ shocks``.
     region_cluster:
         Cluster variable for the per-share first-stage F-statistics (otherwise
         heteroskedasticity-robust).
@@ -264,6 +274,21 @@ def rotemberg(
         shocks are centred while the estimate does not; GPSS recommend
         reporting the weights for demeaned shocks in that case.
     """
+    data, _kw, _zname = _formula.resolve(
+        data,
+        formula,
+        "shocks",
+        y=y,
+        endog=endog,
+        controls=controls,
+        categorical=categorical,
+        intercept=intercept,
+        absorb=absorb,
+    )
+    y, endog, controls, categorical, intercept, absorb = (
+        _kw[k] for k in ("y", "endog", "controls", "categorical", "intercept", "absorb")
+    )
+    _formula.check_instrument(data, _zname, shares, shocks)
     if small_sample not in ("stata", "none"):
         raise ValueError("small_sample must be 'stata' or 'none'")
     sh = shares if isinstance(shares, pd.DataFrame) else pd.DataFrame(np.asarray(shares, float))

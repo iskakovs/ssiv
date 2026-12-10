@@ -17,6 +17,8 @@ import numpy as np
 import pandas as pd
 
 from . import _design
+from . import formula as _formula
+from ._design import external_stacklevel
 from ._linalg import independent_columns, wls_coef
 
 METHODS = ("homosk", "ehw", "region_cluster", "akm", "akm0")
@@ -211,6 +213,18 @@ def _fit(
             notes.append(f"{n_dropped} collinear sectors dropped for AKM/AKM0")
         sh = d.shares[:, keep]
         clusters = d.sector_cluster[keep]
+        if sh.shape[1] <= n:
+            sv = np.linalg.svd(sh * sw[:, None], compute_uv=False)
+            cond = float(sv[0] / sv[-1]) if sv[-1] > 0 else np.inf
+            if cond > 1e6:
+                warnings.warn(
+                    f"the share matrix is nearly singular (condition number {cond:.1e}); "
+                    "AKM and AKM0 regress on the shares and can be unstable. Compare with "
+                    "shock_level_iv, whose exposure-robust errors do not need this regression",
+                    CollinearSharesWarning,
+                    stacklevel=external_stacklevel(),
+                )
+                notes.append(f"share matrix nearly singular (condition number {cond:.1e})")
         # Shocks net of controls: weighted regression of residualised X on raw shares.
         xs_hat = wls_coef(xd, sh, w)
 
@@ -262,9 +276,10 @@ def _label(v, default: str) -> str:
 
 def reg_ss(
     data: pd.DataFrame,
+    formula: str | None = None,
     *,
-    y,
-    x,
+    y=None,
+    x=None,
     shares,
     controls: Sequence[str] | None = None,
     categorical: Sequence[str] | None = None,
@@ -282,6 +297,15 @@ def reg_ss(
 
     Parameters
     ----------
+    formula:
+        Alternative to ``y``, ``x``, ``controls``, ``categorical`` and
+        ``absorb``, in fixest/pyfixest syntax:
+        ``"y ~ x + c1 + C(state) | region + year"``. The first regressor is
+        the shift-share variable ``x``. Terms are column names, ``C(var)`` or
+        ``i(var)`` for categorical controls, ``0`` or ``-1`` to drop the
+        intercept; the optional fixed-effects part takes ``a + b`` and
+        interactions ``a^b``. The formula may also come first and the data
+        second, as in pyfixest.
     data:
         One row per region (or region-period).
     y, x:
@@ -323,6 +347,20 @@ def reg_ss(
     Warns (:class:`ssiv.IncompleteSharesWarning`) when the shares do not sum to
     a constant and their sum is not among the controls.
     """
+    data, _kw, _zname = _formula.resolve(
+        data,
+        formula,
+        "reg",
+        y=y,
+        x=x,
+        controls=controls,
+        categorical=categorical,
+        intercept=intercept,
+        absorb=absorb,
+    )
+    y, x, controls, categorical, intercept, absorb = (
+        _kw[k] for k in ("y", "x", "controls", "categorical", "intercept", "absorb")
+    )
     d = _design.build(
         data,
         y=y,
@@ -350,10 +388,11 @@ def reg_ss(
 
 def ivreg_ss(
     data: pd.DataFrame,
+    formula: str | None = None,
     *,
-    y,
-    endog,
-    instrument,
+    y=None,
+    endog=None,
+    instrument=None,
     shares,
     controls: Sequence[str] | None = None,
     categorical: Sequence[str] | None = None,
@@ -376,7 +415,30 @@ def ivreg_ss(
 
     AKM0 inverts an Anderson-Rubin-type test, so its confidence set remains
     valid when the instrument is weak (it may then be unbounded).
+
+    Parameters
+    ----------
+    formula:
+        Alternative to ``y``, ``endog``, ``instrument``, ``controls``,
+        ``categorical`` and ``absorb``, in fixest/pyfixest syntax:
+        ``"y ~ c1 + C(state) | region + year | x ~ z"`` (see :func:`reg_ss`).
     """
+    data, _kw, _zname = _formula.resolve(
+        data,
+        formula,
+        "iv",
+        y=y,
+        endog=endog,
+        instrument=instrument,
+        controls=controls,
+        categorical=categorical,
+        intercept=intercept,
+        absorb=absorb,
+    )
+    y, endog, instrument, controls, categorical, intercept, absorb = (
+        _kw[k]
+        for k in ("y", "endog", "instrument", "controls", "categorical", "intercept", "absorb")
+    )
     d = _design.build(
         data,
         y=y,

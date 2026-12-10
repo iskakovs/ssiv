@@ -20,6 +20,7 @@ import numpy as np
 import pandas as pd
 
 from . import _design
+from . import formula as _formula
 from ._linalg import independent_columns
 from ._stats import chi2_sf, norm_crit, norm_sf2
 from .instrument import align_shocks
@@ -209,9 +210,10 @@ def _liml_kappa(pr: _Prepared, q: np.ndarray) -> float:
 
 def share_iv(
     data: pd.DataFrame,
+    formula: str | None = None,
     *,
-    y,
-    endog,
+    y=None,
+    endog=None,
     shares,
     controls: Sequence[str] | None = None,
     categorical: Sequence[str] | None = None,
@@ -229,6 +231,14 @@ def share_iv(
 
     Parameters
     ----------
+    formula:
+        Alternative to ``y``, ``endog``, ``controls``, ``categorical`` and
+        ``absorb``, in fixest/pyfixest syntax: ``"y ~ c1 | region | x ~ 1"``. Terms are
+        column names, ``C(var)`` or ``i(var)`` for categorical controls, ``0``
+        or ``-1`` to drop the intercept; the optional fixed-effects part takes
+        ``a + b`` and interactions ``a^b``. The formula may also come first and
+        the data second, as in pyfixest.
+        The instruments are the shares, so the IV part needs no instrument.
     estimator:
         ``"2sls"``, ``"liml"`` or ``"fuller"`` (Fuller's modification of LIML
         with constant ``fuller``; 1 gives an approximately unbiased estimator).
@@ -247,6 +257,20 @@ def share_iv(
     shares (e.g. one share when shares sum to one and there is an
     intercept), are dropped.
     """
+    data, _kw, _zname = _formula.resolve(
+        data,
+        formula,
+        "shocks",
+        y=y,
+        endog=endog,
+        controls=controls,
+        categorical=categorical,
+        intercept=intercept,
+        absorb=absorb,
+    )
+    y, endog, controls, categorical, intercept, absorb = (
+        _kw[k] for k in ("y", "endog", "controls", "categorical", "intercept", "absorb")
+    )
     if estimator not in ("2sls", "liml", "fuller"):
         raise ValueError("estimator must be '2sls', 'liml' or 'fuller'")
     if small_sample not in ("stata", "none"):
@@ -346,9 +370,10 @@ def share_iv(
 
 def compare_share_estimators(
     data: pd.DataFrame,
+    formula: str | None = None,
     *,
-    y,
-    endog,
+    y=None,
+    endog=None,
     shares,
     shocks,
     controls: Sequence[str] | None = None,
@@ -370,7 +395,29 @@ def compare_share_estimators(
     differences point to invalid shares or heterogeneous effects (BHJ 2025,
     exogenous-shares checklist step 5). The overidentification tests are in
     the ``attrs`` of the result (``sargan_p``, ``hansen_j_p``).
+
+    Parameters
+    ----------
+    formula:
+        Alternative to ``y``, ``endog``, ``controls``, ``categorical`` and
+        ``absorb``: ``"y ~ c1 | region | x ~ z"`` (see :func:`reg_ss`). A
+        named instrument column is checked against ``shares @ shocks``.
     """
+    data, _kw, _zname = _formula.resolve(
+        data,
+        formula,
+        "shocks",
+        y=y,
+        endog=endog,
+        controls=controls,
+        categorical=categorical,
+        intercept=intercept,
+        absorb=absorb,
+    )
+    y, endog, controls, categorical, intercept, absorb = (
+        _kw[k] for k in ("y", "endog", "controls", "categorical", "intercept", "absorb")
+    )
+    _formula.check_instrument(data, _zname, shares, shocks)
     sh = _design._shares_frame(shares, data)
     g = align_shocks(sh, shocks)
     pr, s_raw = _prepare(

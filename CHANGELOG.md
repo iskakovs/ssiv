@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.4.0 — 2026-12-08
+
+Formulas, the BHJ (2022) tables, and a Colab notebook.
+
+* **Formulas**: every estimator (`reg_ss`, `ivreg_ss`, `shock_level_iv`, `rotemberg`,
+  `share_iv`, `compare_share_estimators`, `multi_shock_iv`) takes a formula in
+  fixest/pyfixest syntax, `"y ~ c1 + C(state) | region + year^state | x ~ z"`, as an
+  alternative to the keyword arguments; the formula may also come before the data. When
+  the instrument is built from shares and shocks, a named instrument column is checked
+  against `shares @ shocks`.
+* **Validation against BHJ (2022)**: every printed number in Tables 1, 3 and 4 of
+  Borusyak, Hull and Jaravel, "Quasi-Experimental Shift-Share Research Designs" (REStud),
+  is reproduced from their ADH data (`tests/test_bhj2022_tables.py`, run in CI).
+* **First-stage F** (changed): `ShockLevelResult.first_stage_f` is now the "SSIV
+  first-stage F" of BHJ (2022, Table 4), the squared t-statistic of the first stage with
+  exposure-robust errors; `first_stage_coef` and `first_stage_se` refer to that first
+  stage. The previous statistic (aggregated treatment on the shocks) is
+  `shock_first_stage_f`.
+* `small_sample="stata"` in `shock_level_iv` and `balance_shocks`, for Stata-style
+  corrections at the shock level.
+* **Collinear shares** (fix): the column-dropping rule for AKM now applies R's `lm`
+  tolerance in every case; before, a fast path skipped it for nearly collinear share
+  matrices. ssiv also warns when the share matrix is nearly singular, where AKM errors are
+  unstable (e.g. 4-digit industries by period), and points to shock-level errors.
+* **Colab**: the plots notebook has an "Open in Colab" button and installs ssiv when it is
+  missing.
+* Documentation: a Formulas recipe; the BHJ (2022) tables on the Validation page.
+
 ## 0.3.0 — 2026-12-08
 
 Fixed effects, data checks, tables, a third validation and a documentation site.

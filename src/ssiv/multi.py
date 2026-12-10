@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 from . import _design
+from . import formula as _formula
 from ._linalg import wls_residuals
 from ._stats import norm_crit, norm_sf2
 from .instrument import align_shocks
@@ -89,9 +90,10 @@ def _as_shift_share(spec) -> ShiftShare:
 
 def multi_shock_iv(
     data: pd.DataFrame,
+    formula: str | None = None,
     *,
-    y,
-    endog: Sequence,
+    y=None,
+    endog=None,
     instruments: Sequence,
     controls: Sequence[str] | None = None,
     categorical: Sequence[str] | None = None,
@@ -116,6 +118,14 @@ def multi_shock_iv(
 
     Parameters
     ----------
+    formula:
+        Alternative to ``y``, ``endog``, ``controls``, ``categorical`` and
+        ``absorb``, in fixest/pyfixest syntax: ``"y ~ c1 | region | x1 + x2 ~ 1"``. Terms are
+        column names, ``C(var)`` or ``i(var)`` for categorical controls, ``0``
+        or ``-1`` to drop the intercept; the optional fixed-effects part takes
+        ``a + b`` and interactions ``a^b``. The formula may also come first and
+        the data second, as in pyfixest.
+        The instruments come from ``instruments=``.
     endog:
         Treatment columns (names or arrays), one per instrument.
     instruments:
@@ -133,6 +143,20 @@ def multi_shock_iv(
     -----
     No small-sample correction is applied.
     """
+    data, _kw, _zname = _formula.resolve(
+        data,
+        formula,
+        "multi",
+        y=y,
+        endog=endog,
+        controls=controls,
+        categorical=categorical,
+        intercept=intercept,
+        absorb=absorb,
+    )
+    y, endog, controls, categorical, intercept, absorb = (
+        _kw[k] for k in ("y", "endog", "controls", "categorical", "intercept", "absorb")
+    )
     endog = list(endog)
     specs = [_as_shift_share(s) for s in instruments]
     r_n = len(endog)

@@ -10,11 +10,11 @@
 **Shift-share (Bartik) instrumental variables in Python**: exposure-robust inference
 (AKM / AKM0), Rotemberg weights, shock-level estimation, and the diagnostics of both
 checklists in Borusyak, Hull and Jaravel's (2025) practical guide, in one package. With
-high-dimensional fixed effects, data checks and publication tables.
+fixest-style formulas, high-dimensional fixed effects, data checks and publication tables.
 
 **Documentation, recipes and plots: <https://iskakovs.github.io/ssiv/>**
 
-> Status: alpha (v0.3.0). The API may change before 1.0.
+> Status: alpha (v0.4.0). The API may change before 1.0.
 
 ## Why
 
@@ -34,9 +34,10 @@ Borusyak, Hull and Jaravel's (2025) *practical guide* turns this literature into
 checklists, one for designs that rest on many exogenous shocks and one for designs that
 rest on exogenous shares. These methods are implemented in R, Stata, MATLAB and Julia,
 but not in Python. `ssiv` brings them to Python, together with both checklists,
-implemented from the papers and validated against three published sources: ShiftShareSE,
-the Goldsmith-Pinkham–Sorkin–Swift replication files, and Borusyak–Hull–Jaravel's
-`ssaggregate` examples (see Validation below).
+implemented from the papers and validated against four published sources: ShiftShareSE,
+the Goldsmith-Pinkham–Sorkin–Swift replication files, Borusyak–Hull–Jaravel's
+`ssaggregate` examples, and every number in Tables 1, 3 and 4 of Borusyak, Hull and
+Jaravel (2022) (see Validation below).
 
 ## Install
 
@@ -179,11 +180,12 @@ exogenous-shocks checklist. There are about 184 effective industry-period shocks
 effective 3-digit clusters. Adding the share-sum control by period, as the guide
 recommends, moves the IV estimate for total employment from −0.77 to −0.15.
 
-## Panels, fixed effects and tables
+## Formulas, panels, fixed effects and tables
 
-Every estimator takes `absorb=` for high-dimensional fixed effects (removed by
-alternating projections, with the same results as dummies), and `regression_table`
-puts results side by side as LaTeX or Markdown:
+Every estimator takes a formula in fixest/pyfixest syntax,
+`"y ~ controls | fixed effects | x ~ z"`, or the same model as keywords, with `absorb=`
+for high-dimensional fixed effects (removed by alternating projections, with the same
+results as dummies). `regression_table` puts results side by side as LaTeX or Markdown:
 
 ```python
 data, shares, shocks, sectors = ssiv.datasets.simulate()  # region x period panel
@@ -192,14 +194,10 @@ data = data.join(share_sums)
 controls = ["c", *share_sums.columns]
 groups = sectors["group"].to_numpy()  # correlated shocks within groups
 
-iv = ssiv.ivreg_ss(
+iv = ssiv.ivreg_ss(  # a formula, as in fixest/pyfixest
     data,
-    y="y",
-    endog="x",
-    instrument="z",
+    "y ~ c + share_sum_1 + share_sum_2 | region + period | x ~ z",
     shares=shares,
-    controls=controls,
-    absorb=["region", "period"],
     region_cluster="state",
     sector_cluster=groups,
 )
@@ -217,8 +215,10 @@ print(ssiv.regression_table([iv, sl], names=["Two-way FE", "Shock level"], se=("
 ```
 
 The [documentation](https://iskakovs.github.io/ssiv/) has recipes for typical designs:
-panels with incomplete shares, balance tests, Rotemberg diagnostics with plots, several
-instruments and interactions, and building instruments.
+formulas, panels with incomplete shares, balance tests, Rotemberg diagnostics with plots,
+several instruments and interactions, and building instruments. The plots notebook runs
+on Colab:
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/iskakovs/ssiv/blob/main/docs/notebooks/plots.ipynb)
 
 ## What is included
 
@@ -226,6 +226,7 @@ instruments and interactions, and building instruments.
 |---|---|---|
 | `reg_ss` | OLS with a shift-share regressor | AKM (2019) |
 | `ivreg_ss` | IV with a shift-share instrument | AKM (2019) |
+| formulas (all estimators) | `"y ~ c + C(g) \| fe1 + fe1^fe2 \| x ~ z"`, as in fixest/pyfixest | — |
 | `absorb=` (all estimators) | High-dimensional fixed effects by alternating projections | — |
 | `aggregate` | Exposure-weighted shock-level aggregates (the `ssaggregate` step) | BHJ (2022) |
 | `shock_level_iv` | Shock-level IV with robust or clustered errors, first-stage F, effective number of shocks | BHJ (2022) |
@@ -297,7 +298,17 @@ balance test (with fixest's small-sample factors applied for the comparison):
 | IV on g < 45, s.e. clustered by SIC3 | 0.13941964 | 0.13941964 |
 | Reduced form | −0.1927562 | −0.1927562 |
 
-To run the three validations yourself (two of them need R to read `.rda` files):
+Every number in Tables 1, 3 and 4 of Borusyak, Hull and Jaravel (2022, *REStud*) is
+reproduced from their ADH data: shock summary statistics, industry- and region-level
+balance tests, and the seven shift-share IV specifications of Table 4 with their
+exposure-robust SEs and first-stage F:
+
+| BHJ (2022) Table 4 | (1) | (2) | (3) | (4) | (5) | (6) | (7) |
+|---|---|---|---|---|---|---|---|
+| Coefficient (published = ssiv) | −0.596 | −0.489 | −0.267 | −0.314 | −0.310 | −0.290 | −0.432 |
+| SE (published = ssiv) | 0.114 | 0.100 | 0.099 | 0.107 | 0.134 | 0.129 | 0.205 |
+
+To run the validations yourself (two of them need R to read `.rda` files):
 
 ```bash
 bash scripts/fetch_adh.sh adh_data
@@ -337,6 +348,13 @@ The test suite also checks:
 * **AKM0** confidence sets come from inverting the test. When identification is weak the
   set can be unbounded; it is then reported as `(-inf, inf)` with a note. Its "standard
   error" is the set's length divided by `2z`, as in ShiftShareSE.
+* **First-stage F** (`shock_level_iv`): the "SSIV first-stage F" of BHJ (2022, Table 4),
+  the squared t-statistic of the first stage with exposure-robust errors from its
+  shock-level IV representation. `shock_first_stage_f` is the F of the shock-level first
+  stage itself (it was `first_stage_f` before 0.4.0).
+* **Nearly singular share matrices**: AKM and AKM0 regress on the shares; with many
+  narrowly defined sectors the share matrix can be nearly singular, and ssiv warns,
+  because AKM errors then become unstable. Shock-level errors do not need that regression.
 * **Absorbed fixed effects** (`absorb=`): removed by weighted alternating projections.
   Small-sample corrections count their degrees of freedom (exactly for one or two sets,
   allowing for disconnected groups). Fixed effects nested in the region clusters are not
@@ -365,7 +383,6 @@ The test suite also checks:
 
 ## Roadmap
 
-* A formula interface (`"y ~ c | region + year | x ~ z"`, as in pyfixest).
 * Sparse share matrices for very large problems.
 * Weak-instrument-robust (Anderson–Rubin) intervals for per-share estimates.
 * Many-instrument-robust estimators with share instruments (HFUL, MBTSLS).

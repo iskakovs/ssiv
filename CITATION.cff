@@ -10,13 +10,14 @@ abstract: >-
   and exogenous-shares checklists of Borusyak, Hull and Jaravel (2025), including
   exposure-robust inference with several shift-share instruments. Results are
   validated against the published output of the R package ShiftShareSE, the
-  replication files of Goldsmith-Pinkham, Sorkin and Swift, and the worked examples of
-  Borusyak, Hull and Jaravel's ssaggregate on the Autor, Dorn and Hanson (2013) data.
+  replication files of Goldsmith-Pinkham, Sorkin and Swift, the worked examples of
+  Borusyak, Hull and Jaravel's ssaggregate, and Tables 1, 3 and 4 of Borusyak, Hull and
+  Jaravel (2022), on the Autor, Dorn and Hanson (2013) data.
 type: software
 authors:
   - family-names: Iskakov
     given-names: Serik
-version: 0.3.0
+version: 0.4.0
 date-released: 2026-12-08
 doi: "10.5281/zenodo.24291795"
 identifiers:

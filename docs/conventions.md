@@ -24,6 +24,22 @@
   control and set `shock_constant=True`. The reported `s_n` is the average exposure
   $\sum_l e_l s_{ln} / \sum_l e_l$; ssaggregate normalises it to sum to one. The two
   differ by a constant factor and give identical estimates.
+* **First-stage F** (`shock_level_iv`): `first_stage_f` is the "SSIV first-stage F" of
+  Borusyak, Hull and Jaravel (2022, Table 4): the squared t-statistic of the regression of
+  the treatment on the instrument, with the exposure-robust error of its shock-level IV
+  representation. `shock_first_stage_f` is the F of the shock-level first stage
+  (aggregated treatment on the shocks). Before 0.4.0, `first_stage_f` held the latter.
+* **Small-sample corrections at the shock level**: none by default (as in BHJ's tables);
+  `small_sample="stata"` in `shock_level_iv` and `balance_shocks` applies Stata's
+  `regress` factors, with $K$ counting the treatment (or shock), the constant and the
+  shock controls.
+* **Nearly singular share matrices**: AKM and AKM0 regress on the shares. With many
+  narrowly defined sectors (e.g. 4-digit industries by period) the share matrix can be
+  nearly singular; ssiv then warns (condition number above $10^6$), since AKM errors
+  become unstable. Shock-level errors do not need that regression. Exactly collinear
+  columns are dropped by R's `lm` rule (tolerance $10^{-7}$).
+* **Formulas**: `"y ~ controls | fixed effects | x ~ z"` is translated to the keyword
+  arguments; see [Formulas](recipes/formulas.md).
 * **Data checks**: `IncompleteSharesWarning` when shares do not sum to a constant and
   their sum is not controlled for (shift-based tools only); `ShareDataWarning` for
   missing shares (those rows are dropped), negative shares, or rows summing above one.

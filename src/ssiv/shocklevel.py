@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 
 from . import _design
+from . import formula as _formula
 from ._linalg import wls_residuals
 from .instrument import align_shocks
 
@@ -90,7 +91,15 @@ def _aggregate(data, *, shares, variables, controls, categorical, intercept, wei
 
 @dataclass
 class ShockLevelResult:
-    """Shock-level IV estimate with exposure-robust inference."""
+    """Shock-level IV estimate with exposure-robust inference.
+
+    ``first_stage_coef``, ``first_stage_se`` and ``first_stage_f`` describe the
+    shift-share first stage: the location-level regression of the treatment on
+    the instrument, with its exposure-robust standard error from the equivalent
+    shock-level IV regression (the "SSIV first-stage F" of Borusyak, Hull and
+    Jaravel, 2022, Table 4). ``shock_first_stage_f`` is the F-statistic of the
+    shock-level first stage itself (aggregated treatment on the shocks).
+    """
 
     beta: float
     se: float
@@ -108,6 +117,7 @@ class ShockLevelResult:
     n_obs: int | None = None
     notes: list[str] = field(default_factory=list)
     name: str | None = None
+    shock_first_stage_f: float | None = None
 
     def to_latex(self, **kwargs) -> str:
         """This result as a LaTeX table (see :func:`ssiv.regression_table`)."""
@@ -147,9 +157,10 @@ class ShockLevelResult:
 
 def shock_level_iv(
     data: pd.DataFrame,
+    formula: str | None = None,
     *,
-    y,
-    endog,
+    y=None,
+    endog=None,
     shares,
     shocks,
     controls: Sequence[str] | None = None,
@@ -162,6 +173,7 @@ def shock_level_iv(
     sector_cluster=None,
     alpha: float = 0.05,
     beta0: float = 0.0,
+    small_sample: str = "none",
 ) -> ShockLevelResult:
     """IV regression at the level of shocks.
 
@@ -172,6 +184,15 @@ def shock_level_iv(
 
     Parameters
     ----------
+    formula:
+        Alternative to ``y``, ``endog``, ``controls``, ``categorical`` and
+        ``absorb``, in fixest/pyfixest syntax: ``"y ~ c1 | region | x ~ z"``. Terms are
+        column names, ``C(var)`` or ``i(var)`` for categorical controls, ``0``
+        or ``-1`` to drop the intercept; the optional fixed-effects part takes
+        ``a + b`` and interactions ``a^b``. The formula may also come first and
+        the data second, as in pyfixest.
+        The instrument is built from ``shares`` and ``shocks``; if the formula
+        names an instrument column, it is checked against ``shares @ shocks``.
     shock_controls:
         Sector-level controls ``q_n`` (one row per column of ``shares``). For
         the equivalence to hold, include their exposure-weighted versions
@@ -185,13 +206,34 @@ def shock_level_iv(
         heteroskedasticity-robust standard errors at the shock level.
     absorb:
         Location-level fixed effects to absorb (see :func:`ssiv.reg_ss`).
+    small_sample:
+        ``"none"`` (default, as in Borusyak, Hull and Jaravel's tables) or
+        ``"stata"``: multiply variances by ``G/(G-1) (N-1)/(N-K)`` with
+        clusters, or ``N/(N-K)`` without, where ``N`` is the number of shocks
+        and ``K`` the number of shock-level regressors (treatment, constant
+        and shock controls), as Stata's ``regress`` or ``ivreg2, small``.
 
     Notes
     -----
-    Standard errors use no small-sample correction. Warns
+    Standard errors use no small-sample correction unless asked. Warns
     (:class:`ssiv.IncompleteSharesWarning`) when the shares do not sum to a
     constant and their sum is not among the location-level controls.
     """
+    data, _kw, _zname = _formula.resolve(
+        data,
+        formula,
+        "shocks",
+        y=y,
+        endog=endog,
+        controls=controls,
+        categorical=categorical,
+        intercept=intercept,
+        absorb=absorb,
+    )
+    y, endog, controls, categorical, intercept, absorb = (
+        _kw[k] for k in ("y", "endog", "controls", "categorical", "intercept", "absorb")
+    )
+    _formula.check_instrument(data, _zname, shares, shocks)
     return _shock_level_iv(
         data,
         y=y,
@@ -208,6 +250,7 @@ def shock_level_iv(
         sector_cluster=sector_cluster,
         alpha=alpha,
         beta0=beta0,
+        small_sample=small_sample,
         stacklevel=4,
     )
 
@@ -230,13 +273,17 @@ def _shock_level_iv(
     alpha,
     beta0,
     stacklevel: int | None,
+    small_sample: str = "none",
 ) -> ShockLevelResult:
+    if small_sample not in ("none", "stata"):
+        raise ValueError("small_sample must be 'none' or 'stata'")
     sh = shares if isinstance(shares, pd.DataFrame) else pd.DataFrame(np.asarray(shares, float))
     g_all = align_shocks(sh, shocks)
+    z_loc = _design._shares_frame(sh, data).to_numpy(float) @ g_all  # the instrument
     agg, d = _aggregate(
         data,
         shares=sh,
-        variables={"y": y, "x": endog},
+        variables={"y": y, "x": endog, "z": z_loc},
         controls=controls,
         categorical=categorical,
         intercept=intercept,
@@ -275,17 +322,35 @@ def _shock_level_iv(
     def csum(v):
         return pd.Series(v).groupby(clusters, sort=False).sum().to_numpy()
 
-    se = float(np.sqrt(np.sum(csum(s * gt * eps) ** 2)) / abs(den))
+    n_k = len(g)
+    if small_sample == "stata":
+        k_par = 1 + (np.linalg.matrix_rank(q) if q is not None else 0)
+        n_cl = len(np.unique(clusters))
+        if sector_cluster is not None:
+            ssc = n_cl / (n_cl - 1) * (n_k - 1) / (n_k - k_par)
+        else:
+            ssc = n_k / (n_k - k_par)
+    else:
+        ssc = 1.0
+    se = float(np.sqrt(np.sum(csum(s * gt * eps) ** 2) * ssc) / abs(den))
     zc = _ND.inv_cdf(1 - alpha / 2)
     t = (beta - beta0) / se
-    # First stage at the shock level: x_n on g_n
+    # SSIV first stage (BHJ 2022, Table 4): the location-level regression of the
+    # treatment on the instrument, estimated by its shock-level IV representation.
+    zt = wls_residuals(agg["z"].to_numpy(), q, s)
+    den_fs = float(np.sum(s * gt * zt))
+    pi_z = float(np.sum(s * gt * xt) / den_fs)
+    u_z = xt - pi_z * zt
+    v_z = float(np.sum(csum(s * gt * u_z) ** 2) * ssc) / den_fs**2
+    f_first = pi_z**2 / v_z if v_z > 0 else np.inf
+    # First stage of the shock-level IV itself: x_n on g_n
     sgg = float(np.sum(s * gt * gt))
     pi = float(np.sum(s * gt * xt) / sgg)
     u = xt - pi * gt
-    pi_se = float(np.sqrt(np.sum(csum(s * gt * u) ** 2)) / sgg)
+    pi_se = float(np.sqrt(np.sum(csum(s * gt * u) ** 2) * ssc) / sgg)
+    f_shock = (pi / pi_se) ** 2 if pi_se > 0 else np.inf
     wn = s / s.sum()
-    agg = agg.assign(g=g)
-    f_first = (pi / pi_se) ** 2
+    agg = agg.drop(columns="z").assign(g=g)
     eff = float(1.0 / np.sum(wn**2))
     notes = []
     if f_first < 10:
@@ -308,9 +373,10 @@ def _shock_level_iv(
         p=2 * _ND.cdf(-abs(t)),
         ci_low=beta - zc * se,
         ci_high=beta + zc * se,
-        first_stage_coef=pi,
-        first_stage_se=pi_se,
+        first_stage_coef=pi_z,
+        first_stage_se=float(np.sqrt(v_z)),
         first_stage_f=f_first,
+        shock_first_stage_f=f_shock,
         n_shocks=len(g),
         effective_n_shocks=eff,
         largest_weight=float(wn.max()),

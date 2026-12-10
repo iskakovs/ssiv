@@ -16,8 +16,13 @@ shocks $g_k$ — with the inference and diagnostics developed in recent economet
   step ([The checklists](checklists.md)).
 
 Results are validated against the published output of the R package ShiftShareSE, the
-replication files of Goldsmith-Pinkham, Sorkin and Swift, and the worked examples of
-Borusyak, Hull and Jaravel's `ssaggregate` ([Validation](validation.md)).
+replication files of Goldsmith-Pinkham, Sorkin and Swift, the worked examples of
+Borusyak, Hull and Jaravel's `ssaggregate`, and the empirical tables of Borusyak, Hull and
+Jaravel (2022) ([Validation](validation.md)).
+
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/iskakovs/ssiv/blob/main/docs/notebooks/plots.ipynb)
+Try it in the browser: the [plots notebook](notebooks/plots.ipynb) runs on Colab with
+nothing to install.
 
 ## Install
 
@@ -54,6 +59,19 @@ res = ssiv.ivreg_ss(
     sector_cluster=sectors["group"].to_numpy(),  # shocks correlated within groups
 )
 print(res)
+```
+
+The same model as a formula, in fixest/pyfixest syntax
+([Formulas](recipes/formulas.md)):
+
+```python
+res = ssiv.ivreg_ss(
+    data,
+    "y ~ c + share_sum_1 + share_sum_2 | region | x ~ z",
+    shares=shares,
+    region_cluster="state",
+    sector_cluster=sectors["group"].to_numpy(),
+)
 ```
 
 The table reports the estimate with five kinds of inference: homoskedastic,
