@@ -118,3 +118,39 @@ def test_equal_exposure_effective_number():
     r = ssiv.aggregate(data, shares=eq, variables=["y"])
     wn = r["s_n"] / r["s_n"].sum()
     assert 1 / np.sum(wn**2) == pytest.approx(sh.shape[1])
+
+
+@pytest.mark.parametrize("weights", [None, "w"])
+def test_shock_level_null_set_equals_akm0_when_shocks_are_known(weights):
+    # complete shares, intercept only, shock-level constant: AKM's estimated
+    # shocks are the demeaned shocks, so the two null-imposed sets coincide
+    data, sh, g, cl = simulate(complete=True, seed=3)
+    a = ssiv.ivreg_ss(data, y="y", endog="x", instrument="z", shares=sh, weights=weights,
+                      sector_cluster=cl, method=["akm", "akm0"])  # fmt: skip
+    b = ssiv.shock_level_iv(data, y="y", endog="x", shares=sh, shocks=g, weights=weights,
+                            shock_constant=True, sector_cluster=cl)  # fmt: skip
+    assert b.se == pytest.approx(a.se["akm"], rel=1e-10)
+    assert b.null_p == pytest.approx(a.table.loc["akm0", "p"], rel=1e-10)
+    assert np.allclose(b.null_set, a.akm0_set, rtol=1e-10)
+
+
+def test_shock_level_null_set_inverts_the_test(sim):
+    data, sh, g, cl = sim
+    kw = dict(y="y", endog="x", shares=sh, shocks=g, controls=["c1"], weights="w",
+              shock_constant=True, sector_cluster=cl)  # fmt: skip
+    r = ssiv.shock_level_iv(data, **kw)
+    assert r.null_ci_low < r.beta < r.null_ci_high
+    for bound in (r.null_ci_low, r.null_ci_high):
+        assert ssiv.shock_level_iv(data, beta0=bound, **kw).null_p == pytest.approx(0.05, abs=1e-8)
+    assert ssiv.shock_level_iv(data, beta0=r.beta, **kw).null_p == pytest.approx(1.0)
+    tab = ssiv.regression_table([r], ci="null")
+    assert "CI (null imposed)" in tab
+
+
+def test_shock_level_null_set_two_rays_with_weak_instrument():
+    data, sh, g, cl = simulate(weak=True, seed=1, n=150)
+    r = ssiv.shock_level_iv(data, y="y", endog="x", shares=sh, shocks=g)
+    assert len(r.null_set) == 2 and np.isinf(r.null_ci_low) and np.isinf(r.null_ci_high)
+    assert r.null_p < 0.05  # beta = 0 lies between the rays
+    assert "null-imposed set" in repr(r)
+    assert any("two disjoint rays" in n for n in r.notes)

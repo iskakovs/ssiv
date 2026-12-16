@@ -45,6 +45,11 @@ class ShiftShareResult:
     ``ci_high``. For AKM0 the confidence set comes from test inversion; ``se``
     is its length divided by ``2 z`` (as in ShiftShareSE) and may be infinite
     when the set is unbounded.
+
+    The AKM0 set need not be an interval: with a weak instrument it can be two
+    disjoint rays, ``(-inf, a] U [b, inf)``. ``akm0_set`` holds the exact set as
+    a list of ``(low, high)`` pieces; ``ci_low`` and ``ci_high`` give the smallest
+    interval containing it, so they are ``-inf`` and ``inf`` for two rays.
     """
 
     kind: str
@@ -60,6 +65,7 @@ class ShiftShareResult:
     regressor: str
     instrument: str | None = None
     notes: list[str] = field(default_factory=list)
+    akm0_set: list[tuple[float, float]] | None = None
 
     @property
     def se(self) -> pd.Series:
@@ -103,7 +109,10 @@ class ShiftShareResult:
                 "ci_high": f"Upper {lvl}% CI",
             }
         )
-        return head + t.to_string(float_format=lambda v: f"{v:.7g}")
+        out = head + t.to_string(float_format=lambda v: f"{v:.7g}")
+        if self.akm0_set is not None and len(self.akm0_set) > 1:
+            out += f"\nAKM0 {lvl}% confidence set: {format_set(self.akm0_set)}"
+        return out
 
     def __repr__(self) -> str:
         return self.summary()
@@ -123,17 +132,51 @@ def _cluster_sums(values: np.ndarray, groups: np.ndarray) -> np.ndarray:
     return pd.Series(values).groupby(groups, sort=False).sum().to_numpy()
 
 
-def _quadratic_set(a2: float, a1: float, a0: float) -> tuple[float, float]:
-    """Set {b : a2 b^2 + a1 b + a0 <= 0}, returned as (low, high).
+def quadratic_set(a2: float, a1: float, a0: float) -> list[tuple[float, float]]:
+    """Exact set {b : a2 b^2 + a1 b + a0 <= 0} as a list of closed pieces.
 
-    Unbounded or disjoint sets are returned as (-inf, inf).
+    The result is one bounded interval, one ray, the whole real line, two
+    disjoint rays ``[(-inf, r1), (r2, inf)]``, or empty. Null-imposed
+    (Anderson-Rubin-type) confidence sets have this form and always contain
+    the point estimate, so they are never empty.
     """
+    inf = float("inf")
+    if a2 == 0:
+        if a1 > 0:
+            return [(-inf, float(-a0 / a1))]
+        if a1 < 0:
+            return [(float(-a0 / a1), inf)]
+        return [(-inf, inf)] if a0 <= 0 else []
     disc = a1 * a1 - 4 * a2 * a0
-    if a2 > 0 and disc >= 0:
-        r = np.sqrt(disc)
-        lo, hi = (-a1 - r) / (2 * a2), (-a1 + r) / (2 * a2)
-        return float(min(lo, hi)), float(max(lo, hi))
-    return float("-inf"), float("inf")
+    if disc < 0:
+        return [] if a2 > 0 else [(-inf, inf)]
+    r = float(np.sqrt(disc))
+    r1, r2 = sorted(((-a1 - r) / (2 * a2), (-a1 + r) / (2 * a2)))
+    if a2 > 0:
+        return [(float(r1), float(r2))]
+    if r1 == r2:
+        return [(-inf, inf)]
+    return [(-inf, float(r1)), (float(r2), inf)]
+
+
+def set_hull(pieces: list[tuple[float, float]]) -> tuple[float, float]:
+    """Smallest interval containing a set of pieces (NaN for an empty set)."""
+    if not pieces:
+        return float("nan"), float("nan")
+    return pieces[0][0], pieces[-1][1]
+
+
+def format_set(pieces: list[tuple[float, float]], digits: int = 7) -> str:
+    """A confidence set as text, e.g. ``(-inf, -0.52] U [1.3, inf)``."""
+    if not pieces:
+        return "empty"
+
+    def one(lo, hi):
+        left = "(-inf" if np.isinf(lo) else f"[{lo:.{digits}g}"
+        right = "inf)" if np.isinf(hi) else f"{hi:.{digits}g}]"
+        return f"{left}, {right}"
+
+    return " U ".join(one(lo, hi) for lo, hi in pieces)
 
 
 def _fit(
@@ -199,6 +242,7 @@ def _fit(
         rows["region_cluster"] = normal_row(v * corr)
 
     n_dropped = 0
+    akm0_set = None
     if "akm" in ms or "akm0" in ms:
         sw = np.sqrt(w)
         keep = independent_columns(d.shares * sw[:, None])
@@ -213,14 +257,26 @@ def _fit(
             notes.append(f"{n_dropped} collinear sectors dropped for AKM/AKM0")
         sh = d.shares[:, keep]
         clusters = d.sector_cluster[keep]
-        if sh.shape[1] <= n:
+        if sh.shape[1] >= n:
+            warnings.warn(
+                f"as many sectors ({sh.shape[1]} after dropping collinear ones) as observations "
+                f"({n}): AKM and AKM0 regress the shift-share variable on the shares, which then "
+                "fits it exactly, so their standard errors and confidence sets are not valid. Use "
+                "shock_level_iv, whose exposure-robust errors and null-imposed set do not need "
+                "this regression",
+                CollinearSharesWarning,
+                stacklevel=external_stacklevel(),
+            )
+            notes.append("AKM/AKM0 not valid: as many sectors as observations")
+        elif sh.shape[1] <= n:
             sv = np.linalg.svd(sh * sw[:, None], compute_uv=False)
             cond = float(sv[0] / sv[-1]) if sv[-1] > 0 else np.inf
             if cond > 1e6:
                 warnings.warn(
                     f"the share matrix is nearly singular (condition number {cond:.1e}); "
                     "AKM and AKM0 regress on the shares and can be unstable. Compare with "
-                    "shock_level_iv, whose exposure-robust errors do not need this regression",
+                    "shock_level_iv, whose exposure-robust errors and null-imposed confidence "
+                    "set do not need this regression",
                     CollinearSharesWarning,
                     stacklevel=external_stacklevel(),
                 )
@@ -244,8 +300,14 @@ def _fit(
             a2 = den**2 - zcrit**2 * float(np.sum(bc**2))
             a1 = -2 * num_y * den + 2 * zcrit**2 * float(np.sum(ac * bc))
             a0 = num_y**2 - zcrit**2 * float(np.sum(ac**2))
-            lo, hi = _quadratic_set(a2, a1, a0)
-            if not np.isfinite(lo):
+            akm0_set = quadratic_set(a2, a1, a0)
+            lo, hi = set_hull(akm0_set)
+            if len(akm0_set) == 2:
+                notes.append(
+                    "AKM0 confidence set is unbounded (weak identification): two disjoint rays, "
+                    f"{format_set(akm0_set)}; ci_low and ci_high give the interval spanning both"
+                )
+            elif not (np.isfinite(lo) and np.isfinite(hi)):
                 notes.append("AKM0 confidence set is unbounded (weak identification)")
             v0 = float(np.sum((ac - beta0 * bc) ** 2))
             t0 = (num_y - beta0 * den) / np.sqrt(v0) if v0 > 0 else np.inf
@@ -266,6 +328,7 @@ def _fit(
         beta0=beta0,
         small_sample=small_sample,
         notes=notes,
+        akm0_set=akm0_set,
         **names,
     )
 

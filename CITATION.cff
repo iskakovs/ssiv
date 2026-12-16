@@ -1,5 +1,5 @@
 cff-version: 1.2.0
-message: "If you use this software, please cite it as below, together with the papers whose methods you use."
+message: "If you use this software, please cite the paper below (preferred-citation), together with the papers whose methods you use. The software itself can be cited by its Zenodo DOI."
 title: "ssiv: shift-share (Bartik) instrumental variables in Python"
 abstract: >-
   ssiv implements estimation, inference and diagnostics for shift-share (Bartik)
@@ -17,8 +17,8 @@ type: software
 authors:
   - family-names: Iskakov
     given-names: Serik
-version: 0.4.0
-date-released: 2026-12-08
+version: 0.4.1
+date-released: 2026-12-16
 doi: "10.5281/zenodo.24291795"
 identifiers:
   - type: doi
@@ -36,6 +36,20 @@ keywords:
   - Rotemberg weights
   - balance tests
   - regional economics
+preferred-citation:
+  type: article
+  authors:
+    - family-names: Iskakov
+      given-names: Serik
+  title: "ssiv: Shift-Share Instrumental Variables in Python"
+  journal: "arXiv preprint arXiv:2612.20221"
+  year: 2026
+  doi: "10.48550/arXiv.2612.20221"
+  url: "https://arxiv.org/abs/2612.20221"
+  identifiers:
+    - type: other
+      value: "arXiv:2612.20221"
+      description: "arXiv identifier"
 references:
   - type: article
     authors:

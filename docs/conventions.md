@@ -17,8 +17,15 @@
 * **Collinear shares**: collinear columns are dropped in order, keeping earlier columns,
   with a `CollinearSharesWarning` — the rule of R's `lm`.
 * **AKM0** confidence sets come from inverting the test; with weak identification the
-  set can be unbounded and is reported as $(-\infty, \infty)$ with a note. Its "standard
-  error" is the set's length divided by $2z$, as in ShiftShareSE.
+  set can be unbounded: the whole line, a ray, or two disjoint rays
+  $(-\infty, a] \cup [b, \infty)$. `akm0_set` holds the exact set and the summary and
+  tables print it; `ci_low` and `ci_high` give the interval spanning it. (Before 0.4.1 two
+  rays were printed as $(-\infty, \infty)$.) Its "standard error" is the length of that
+  interval divided by $2z$, as in ShiftShareSE.
+* **Null-imposed set at the shock level** (`shock_level_iv`, from 0.4.1): the AKM0
+  construction applied to the shock-level scores, in closed form. It is robust to weak
+  instruments and needs no regression on the shares. With complete shares, no controls
+  and a shock-level constant it equals AKM0 exactly.
 * **Shock-level IV**: without shock-level controls, the estimate is numerically identical
   to the location-level one. With incomplete shares, add `share_sum` as a location
   control and set `shock_constant=True`. The reported `s_n` is the average exposure
@@ -36,7 +43,10 @@
 * **Nearly singular share matrices**: AKM and AKM0 regress on the shares. With many
   narrowly defined sectors (e.g. 4-digit industries by period) the share matrix can be
   nearly singular; ssiv then warns (condition number above $10^6$), since AKM errors
-  become unstable. Shock-level errors do not need that regression. Exactly collinear
+  become unstable. Shock-level errors and the shock-level null-imposed set do not need
+  that regression; on BHJ's ADH files (condition number $1.5 \times 10^9$) use them
+  instead of AKM and AKM0. With at least as many sectors as observations the share
+  regression fits exactly and AKM/AKM0 are not valid; ssiv warns (from 0.4.1). Exactly collinear
   columns are dropped by R's `lm` rule (tolerance $10^{-7}$).
 * **Formulas**: `"y ~ controls | fixed effects | x ~ z"` is translated to the keyword
   arguments; see [Formulas](recipes/formulas.md).

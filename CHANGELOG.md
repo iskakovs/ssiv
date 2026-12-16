@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.4.1 — 2026-12-16
+
+Exact AKM0 sets and a null-imposed interval at the shock level.
+
+* **AKM0 sets that are two rays are now reported exactly.** With a weak instrument the
+  AKM0 confidence set can be two disjoint rays, `(-inf, a] U [b, inf)`. Earlier versions
+  printed it as the whole real line, which could contradict the AKM0 p-value: in the
+  test example the p-value of `beta = 0` is 0.038, yet the printed set contained zero.
+  `ShiftShareResult.akm0_set` now holds the exact set; `summary()`, the notes and
+  `regression_table` show the union. The `ci_low` and `ci_high` columns are unchanged:
+  they give the interval spanning the set. P-values were always exact.
+* **Null-imposed confidence set in `shock_level_iv`.** New fields `null_ci_low`,
+  `null_ci_high`, `null_p` and `null_set`: the AKM0 construction of Adão, Kolesár and
+  Morales (2019, Remark 6), an Anderson-Rubin-type test inverted in closed form, computed
+  from the shock-level scores of Borusyak, Hull and Jaravel (as the R package ssBartik
+  also does). It stays valid with weak instruments and does not regress on the share
+  matrix, so it is available when AKM0 is not: on Borusyak, Hull and Jaravel's ADH files
+  the share matrix has condition number 1.5e9 and the region-level AKM errors break
+  down. With complete shares, no controls and a shock-level constant it equals AKM0
+  exactly (tested). `regression_table(..., ci="null")` shows it.
+* **Warning when sectors outnumber observations.** AKM and AKM0 regress the shift-share
+  variable on the shares; with at least as many (non-collinear) sectors as observations
+  that regression fits exactly and their errors are not valid (in a simulation with 400
+  sectors and 200 regions the AKM error was about 100 times too large and AKM never
+  rejected). `reg_ss` and `ivreg_ss` now warn and add a note, pointing to
+  `shock_level_iv`, which has no such limit (Borusyak, Hull and Jaravel, 2022).
+* The weak-first-stage note of `shock_level_iv` and the near-singular-shares warning of
+  `reg_ss` / `ivreg_ss` now point to the null-imposed set.
+* **Paper**: the package is described in Iskakov (2026), arXiv:2612.20221. The README,
+  `CITATION.cff` (as `preferred-citation`) and the documentation now cite it.
+
 ## 0.4.0 — 2026-12-08
 
 Formulas, the BHJ (2022) tables, and a Colab notebook.

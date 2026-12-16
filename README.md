@@ -5,6 +5,7 @@
 [![Python](https://img.shields.io/pypi/pyversions/ssiv.svg)](https://pypi.org/project/ssiv/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/iskakovs/ssiv/blob/main/LICENSE)
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24291795.svg)](https://doi.org/10.5281/zenodo.24291795)
+[![arXiv](https://img.shields.io/badge/arXiv-2612.20221-b31b1b.svg)](https://arxiv.org/abs/2612.20221)
 [![Docs](https://img.shields.io/badge/docs-iskakovs.github.io%2Fssiv-blue)](https://iskakovs.github.io/ssiv/)
 
 **Shift-share (Bartik) instrumental variables in Python**: exposure-robust inference
@@ -14,7 +15,7 @@ fixest-style formulas, high-dimensional fixed effects, data checks and publicati
 
 **Documentation, recipes and plots: <https://iskakovs.github.io/ssiv/>**
 
-> Status: alpha (v0.4.0). The API may change before 1.0.
+> Status: alpha (v0.4.1). The API may change before 1.0.
 
 ## Why
 
@@ -229,7 +230,7 @@ on Colab:
 | formulas (all estimators) | `"y ~ c + C(g) \| fe1 + fe1^fe2 \| x ~ z"`, as in fixest/pyfixest | — |
 | `absorb=` (all estimators) | High-dimensional fixed effects by alternating projections | — |
 | `aggregate` | Exposure-weighted shock-level aggregates (the `ssaggregate` step) | BHJ (2022) |
-| `shock_level_iv` | Shock-level IV with robust or clustered errors, first-stage F, effective number of shocks | BHJ (2022) |
+| `shock_level_iv` | Shock-level IV with robust or clustered errors, null-imposed (weak-IV-robust) set, first-stage F, effective number of shocks | BHJ (2022), AKM (2019) |
 | `multi_shock_iv` | Several shift-share instruments (different shares, same shock level), exposure-robust covariance | BHJ (2025, B.1) |
 | `shock_summary` | Shock descriptives with importance weights; effective number of shocks and clusters | BHJ (2022, 2025) |
 | `balance_shocks`, `balance_units` | Balance tests at the shock and location level | BHJ (2022, 2025) |
@@ -346,15 +347,19 @@ The test suite also checks:
 * **Collinear shares**: collinear columns are dropped in order, keeping earlier columns,
   with a `CollinearSharesWarning`. This is the same rule as R's `lm`.
 * **AKM0** confidence sets come from inverting the test. When identification is weak the
-  set can be unbounded; it is then reported as `(-inf, inf)` with a note. Its "standard
-  error" is the set's length divided by `2z`, as in ShiftShareSE.
+  set can be unbounded, including two disjoint rays `(-inf, a] U [b, inf)`; `akm0_set`
+  holds the exact set, which the summary and tables print, and `ci_low` / `ci_high` give
+  the interval spanning it. Its "standard error" is that interval's length divided by
+  `2z`, as in ShiftShareSE. `shock_level_iv` also reports the null-imposed set computed
+  from the shock-level scores (`null_ci_low`, `null_ci_high`, `null_p`).
 * **First-stage F** (`shock_level_iv`): the "SSIV first-stage F" of BHJ (2022, Table 4),
   the squared t-statistic of the first stage with exposure-robust errors from its
   shock-level IV representation. `shock_first_stage_f` is the F of the shock-level first
   stage itself (it was `first_stage_f` before 0.4.0).
 * **Nearly singular share matrices**: AKM and AKM0 regress on the shares; with many
   narrowly defined sectors the share matrix can be nearly singular, and ssiv warns,
-  because AKM errors then become unstable. Shock-level errors do not need that regression.
+  because AKM errors then become unstable. Shock-level errors and the shock-level
+  null-imposed set do not need that regression.
 * **Absorbed fixed effects** (`absorb=`): removed by weighted alternating projections.
   Small-sample corrections count their degrees of freedom (exactly for one or two sets,
   allowing for disconnected groups). Fixed effects nested in the region clusters are not
@@ -405,9 +410,28 @@ The test suite also checks:
 
 ## Citation
 
-If you use `ssiv` in research, please cite it together with the papers whose methods
-you use. The DOI [10.5281/zenodo.24291795](https://doi.org/10.5281/zenodo.24291795)
-always points to the latest version. Zenodo also gives each release its own DOI. See
+If you use `ssiv` in research, please cite the paper that describes it, together with the
+papers whose methods you use:
+
+> Iskakov, S. (2026). ssiv: Shift-Share Instrumental Variables in Python. arXiv:2612.20221.
+> <https://arxiv.org/abs/2612.20221>
+
+```bibtex
+@misc{iskakov2026ssiv,
+  author        = {Iskakov, Serik},
+  title         = {ssiv: Shift-Share Instrumental Variables in {Python}},
+  year          = {2026},
+  eprint        = {2612.20221},
+  archivePrefix = {arXiv},
+  primaryClass  = {econ.EM},
+  doi           = {10.48550/arXiv.2612.20221},
+  url           = {https://arxiv.org/abs/2612.20221}
+}
+```
+
+To cite the exact version of the code you ran, use its Zenodo DOI as well. The concept DOI
+[10.5281/zenodo.24291795](https://doi.org/10.5281/zenodo.24291795) always points to the
+latest version, and Zenodo gives each release its own DOI. See
 [CITATION.cff](https://github.com/iskakovs/ssiv/blob/main/CITATION.cff) or GitHub's
 "Cite this repository" button.
 

@@ -37,7 +37,8 @@ def _cells(res, se_methods: Sequence[str], ci_method: str | None) -> dict:
         ci = []
         if ci_method and ci_method in res.table.index:
             lo, hi = res.table.loc[ci_method, ["ci_low", "ci_high"]]
-            ci = [(f"{lvl}% CI ({ci_method.upper()})", lo, hi)]
+            pieces = res.akm0_set if ci_method == "akm0" else None
+            ci = [(f"{lvl}% CI ({ci_method.upper()})", lo, hi, pieces)]
         stats = [("Observations", res.n), ("Sectors", res.n_sectors)]
         return {"coefs": [(res.regressor, res.beta, ses)], "ci": ci, "stats": stats}
     if isinstance(res, ShockLevelResult):
@@ -48,7 +49,10 @@ def _cells(res, se_methods: Sequence[str], ci_method: str | None) -> dict:
             ("Effective shocks", res.effective_n_shocks),
             ("First-stage F (shock level)", res.first_stage_f),
         ]
-        ci = [(f"{lvl}% CI (shock level)", res.ci_low, res.ci_high)] if ci_method else []
+        if ci_method == "null":
+            ci = [(f"{lvl}% CI (null imposed)", res.null_ci_low, res.null_ci_high, res.null_set)]
+        else:
+            ci = [(f"{lvl}% CI (shock level)", res.ci_low, res.ci_high)] if ci_method else []
         return {"coefs": [(name, res.beta, [("shock", res.se)])], "ci": ci, "stats": stats}
     if isinstance(res, MultiShockResult):
         coefs = [(v, float(res.beta[v]), [("shock", float(res.se[v]))]) for v in res.beta.index]
@@ -108,7 +112,10 @@ def regression_table(
         (those not computed are skipped). Other results show their own.
     ci:
         Interval to show for ``reg_ss`` / ``ivreg_ss`` results (``"akm0"`` by
-        default, any method name, or ``None``).
+        default, any method name, or ``None``). An AKM0 set of two disjoint rays
+        is shown as their union. For :func:`shock_level_iv` results any value
+        shows the shock-level interval, except ``"null"``, which shows the
+        null-imposed set.
     names:
         Column headers; defaults to (1), (2), ...
     rename:
@@ -159,8 +166,12 @@ def regression_table(
                             if mm == m:
                                 put(("se", f"{shown}|{m}"), j, f"({_num(s, digits)})")
     for j, c in enumerate(cells):
-        for lab, lo, hi in c["ci"]:
-            put(("ci", lab), j, f"[{_num(float(lo), digits)}, {_num(float(hi), digits)}]")
+        for lab, lo, hi, *rest in c["ci"]:
+            pieces = rest[0] if rest and rest[0] is not None and len(rest[0]) > 1 else [(lo, hi)]
+            text = " \u222a ".join(
+                f"[{_num(float(a), digits)}, {_num(float(b), digits)}]" for a, b in pieces
+            )
+            put(("ci", lab), j, text)
     for j, c in enumerate(cells):
         for lab, v in c["stats"]:
             if v is None:
@@ -212,7 +223,10 @@ def _latex(rows, labels, values, heads, caption, label) -> str:
         if prev == "ci" and k[0] == "stat":
             out.append("\\midrule")
         text = ("\\quad " if k[0] == "se" else "") + _tex(lab.strip())
-        cells = [_tex(v).replace("-", "$-$").replace("\u221e", "$\\infty$") for v in values[k]]
+        cells = [
+            _tex(v).replace("-", "$-$").replace("\u221e", "$\\infty$").replace("\u222a", "$\\cup$")
+            for v in values[k]
+        ]
         out.append(text + " & " + " & ".join(cells) + " \\\\")
         prev = k[0]
     out += ["\\bottomrule", "\\end{tabular}"]

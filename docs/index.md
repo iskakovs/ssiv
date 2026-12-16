@@ -95,3 +95,16 @@ print(sl)
 
 Next: [the checklists](checklists.md), or a [recipe](recipes/panel.md) close to your
 design.
+
+## Citing ssiv
+
+If you use `ssiv` in research, please cite the paper that describes it, together with the
+papers whose methods you use:
+
+> Iskakov, S. (2026). ssiv: Shift-Share Instrumental Variables in Python. arXiv:2612.20221.
+> <https://arxiv.org/abs/2612.20221>
+
+The paper also reports the validation against published results and runs both checklists
+of Borusyak, Hull and Jaravel's practical guide on the Autor, Dorn and Hanson (2013) data.
+To cite the exact version of the code, add its Zenodo DOI
+([10.5281/zenodo.24291795](https://doi.org/10.5281/zenodo.24291795) for the latest).

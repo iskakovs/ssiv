@@ -18,6 +18,7 @@ import pandas as pd
 from . import _design
 from . import formula as _formula
 from ._linalg import wls_residuals
+from .inference import format_set, quadratic_set, set_hull
 from .instrument import align_shocks
 
 _ND = NormalDist()
@@ -99,6 +100,15 @@ class ShockLevelResult:
     shock-level IV regression (the "SSIV first-stage F" of Borusyak, Hull and
     Jaravel, 2022, Table 4). ``shock_first_stage_f`` is the F-statistic of the
     shock-level first stage itself (aggregated treatment on the shocks).
+
+    ``null_ci_low``, ``null_ci_high`` and ``null_p`` give the null-imposed
+    confidence set and the p-value of ``beta = beta0``: the AKM0 construction
+    of Adão, Kolesár and Morales (2019, Remark 6), an Anderson-Rubin-type test
+    inverted in closed form, computed from the shock-level scores. It stays
+    valid when the instrument is weak, and it needs no regression on the share
+    matrix, so it is also available when that matrix is nearly singular.
+    ``null_set`` holds the exact set (it can be two disjoint rays; the
+    ``null_ci_*`` fields then give the interval spanning both).
     """
 
     beta: float
@@ -118,6 +128,10 @@ class ShockLevelResult:
     notes: list[str] = field(default_factory=list)
     name: str | None = None
     shock_first_stage_f: float | None = None
+    null_ci_low: float = float("nan")
+    null_ci_high: float = float("nan")
+    null_p: float = float("nan")
+    null_set: list[tuple[float, float]] | None = None
 
     def to_latex(self, **kwargs) -> str:
         """This result as a LaTeX table (see :func:`ssiv.regression_table`)."""
@@ -139,6 +153,9 @@ class ShockLevelResult:
                 "p": self.p,
                 "ci_low": self.ci_low,
                 "ci_high": self.ci_high,
+                "null_p": self.null_p,
+                "null_ci_low": self.null_ci_low,
+                "null_ci_high": self.null_ci_high,
                 "first_stage_coef": self.first_stage_coef,
                 "first_stage_se": self.first_stage_se,
                 "first_stage_F": self.first_stage_f,
@@ -151,6 +168,8 @@ class ShockLevelResult:
 
     def __repr__(self) -> str:
         body = self.summary().to_string(float_format=lambda v: f"{v:.6g}")
+        if self.null_set is not None and len(self.null_set) > 1:
+            body += f"\nnull-imposed set: {format_set(self.null_set, digits=6)}"
         tail = "".join(f"\nNote: {n}" for n in self.notes)
         return "Shock-level IV (Borusyak, Hull and Jaravel)\n" + body + tail
 
@@ -335,6 +354,19 @@ def _shock_level_iv(
     se = float(np.sqrt(np.sum(csum(s * gt * eps) ** 2) * ssc) / abs(den))
     zc = _ND.inv_cdf(1 - alpha / 2)
     t = (beta - beta0) / se
+    # Null-imposed (AKM0-type) set from the shock-level scores: the residual under
+    # H0: beta = b is yt - b * xt, so the test statistic is
+    # (num - b den)^2 / (ssc * sum_c (ac_c - b bc_c)^2) and the set solves a quadratic.
+    num = float(np.sum(s * gt * yt))
+    ac, bc = csum(s * gt * yt), csum(s * gt * xt)
+    null_set = quadratic_set(
+        den**2 - zc**2 * ssc * float(np.sum(bc**2)),
+        -2 * num * den + 2 * zc**2 * ssc * float(np.sum(ac * bc)),
+        num**2 - zc**2 * ssc * float(np.sum(ac**2)),
+    )
+    null_lo, null_hi = set_hull(null_set)
+    v0 = ssc * float(np.sum((ac - beta0 * bc) ** 2))
+    t0 = (num - beta0 * den) / np.sqrt(v0) if v0 > 0 else np.inf
     # SSIV first stage (BHJ 2022, Table 4): the location-level regression of the
     # treatment on the instrument, estimated by its shock-level IV representation.
     zt = wls_residuals(agg["z"].to_numpy(), q, s)
@@ -355,8 +387,13 @@ def _shock_level_iv(
     notes = []
     if f_first < 10:
         notes.append(
-            "weak first stage (shock-level F < 10): AKM0 intervals from ivreg_ss remain valid "
-            "with weak instruments"
+            "weak first stage (shock-level F < 10): use the null-imposed set "
+            "(null_ci_low, null_ci_high), which remains valid with weak instruments"
+        )
+    if len(null_set) == 2:
+        notes.append(
+            f"null-imposed confidence set is two disjoint rays, {format_set(null_set, 6)}; "
+            "null_ci_low and null_ci_high give the interval spanning both"
         )
     if eff < 20:
         notes.append(
@@ -385,4 +422,8 @@ def _shock_level_iv(
         n_obs=d.n,
         notes=notes,
         name=endog if isinstance(endog, str) else None,
+        null_ci_low=null_lo,
+        null_ci_high=null_hi,
+        null_p=2 * _ND.cdf(-abs(t0)),
+        null_set=null_set,
     )
